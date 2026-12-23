@@ -766,6 +766,22 @@ public class MainActivity extends AppCompatActivity
         privacy.setOnClickListener(v -> showPrivacyDialog());
         box.addView(privacy);
 
+        TextView shareApp = new TextView(this);
+        shareApp.setText(R.string.settings_share_app);
+        shareApp.setTextSize(14);
+        shareApp.setTextColor(ContextCompat.getColor(this, R.color.accent));
+        shareApp.setPadding(0, Math.round(12 * d), 0, 0);
+        shareApp.setOnClickListener(v -> shareApplication());
+        box.addView(shareApp);
+
+        TextView releases = new TextView(this);
+        releases.setText(R.string.settings_github_releases);
+        releases.setTextSize(14);
+        releases.setTextColor(ContextCompat.getColor(this, R.color.accent));
+        releases.setPadding(0, Math.round(12 * d), 0, 0);
+        releases.setOnClickListener(v -> openReleasesPage());
+        box.addView(releases);
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
         scroll.addView(box);
@@ -840,6 +856,26 @@ public class MainActivity extends AppCompatActivity
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.parse("package:" + getPackageName())));
         } catch (Exception ignored) {
+        }
+    }
+
+    private void shareApplication() {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, getString(R.string.share_app_text));
+        try {
+            startActivity(Intent.createChooser(send, getString(R.string.share_app_chooser)));
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.no_app_for_link, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openReleasesPage() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW,
+                    Uri.parse(getString(R.string.app_releases_url))));
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.no_app_for_link, Toast.LENGTH_SHORT).show();
         }
     }
 

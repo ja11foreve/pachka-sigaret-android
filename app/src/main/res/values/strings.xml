@@ -36,6 +36,12 @@
     <string name="gap_seconds">%1$d с</string>
     <string name="smoker_settings_title">Настройки курильщика</string>
     <string name="privacy_title">Политика конфиденциальности</string>
+    <string name="settings_share_app">Поделиться приложением</string>
+    <string name="settings_github_releases">Релизы на GitHub (откроется браузер)</string>
+    <string name="share_app_chooser">Поделиться приложением</string>
+    <string name="share_app_text">Пачка сигарет — дыхание по ритму и перерывы между перекурами. Скачать APK: https://github.com/ja11foreve/pachka-sigaret/releases/latest</string>
+    <string name="app_releases_url" translatable="false">https://github.com/ja11foreve/pachka-sigaret/releases/latest</string>
+    <string name="no_app_for_link">Нет приложения, чтобы открыть ссылку</string>
     <string name="rhythm_button">Ритм: %1$s · %2$s</string>
     <string name="rhythm_title">Ритм дыхания</string>
     <string name="rhythm_option">%1$s · %2$s</string>
