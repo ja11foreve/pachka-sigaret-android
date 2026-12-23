@@ -687,6 +687,12 @@ public class MainActivity extends AppCompatActivity
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lpTicks.topMargin = Math.round(14 * d);
         box.addView(swTicks, lpTicks);
+        TextView ticksDesc = new TextView(this);
+        ticksDesc.setText(R.string.settings_phase_ticks_desc);
+        ticksDesc.setTextSize(13);
+        ticksDesc.setTextColor(ContextCompat.getColor(this, R.color.muted));
+        ticksDesc.setPadding(0, Math.round(2 * d), 0, 0);
+        box.addView(ticksDesc);
 
         LinearLayout tickSoundBlock = new LinearLayout(this);
         tickSoundBlock.setOrientation(LinearLayout.VERTICAL);
