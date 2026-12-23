@@ -23,5 +23,7 @@
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:fontFamily">@font/noto_sans</item>
+        <item name="fontFamily">@font/noto_sans</item>
     </style>
 </resources>

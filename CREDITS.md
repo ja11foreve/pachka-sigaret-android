@@ -9,3 +9,6 @@
 - **Upright Piano KW** — FreePats (https://github.com/freepats/upright-piano-KW), лицензия CC0 1.0. Два варианта подсказок фаз (по 0,7 с, 48 кГц стерео 16 бит): мягкий (по умолчанию) — `C4vL.flac` и `F#3vL.flac` (+полутон → G3) → `piano_in.pcm` (C4) и `piano_out.pcm` (G3): low-pass 3,5 кГц, вход 6 мс, затухание с 0,25 до 0,70 с, RMS обоих 0,17 (пики 0,72 и 0,92), громкость 0,5 от дыхания, ноты C4 на вдохе и G3 на выдохе; громче — `C5vL.flac` и `F#4vL.flac` (+полутон → G4) → `piano_hi_in.pcm` (C5) и `piano_hi_out.pcm` (G4): затухание с 0,30 до 0,70 с, RMS 0,1448 (пики 0,85 и 0,595), громкость 0,6, ноты C5 на вдохе и G4 на выдохе.
 
 CC BY 3.0 требует указать автора (Luftrum) и лицензию — указано здесь и в NOTES.md.
+
+## Шрифт
+- **Noto Sans** (подмножество: латиница, кириллица, цифры, знаки; Regular / Medium / Bold) — © 2018 The Noto Project Authors, лицензия SIL Open Font License 1.1 (`app/src/main/assets/fonts/OFL.txt`). Встроен в `res/font/` и подключён в теме `Theme.Breath`, чтобы текст выглядел одинаково на всех Android (OPPO, Samsung One UI, Pixel и т.д.).

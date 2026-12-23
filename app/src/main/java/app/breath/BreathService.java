@@ -371,11 +371,11 @@ public class BreathService extends Service {
         final int pauseSec = rhythm[3];
 
         int soundStyle = prefs.getInt(Prefs.SOUND_STYLE, 0);
-        boolean styleChanged = soundStyle != currentStyle && smokeMode != MODE_SMOKE;
+        boolean styleChanged = soundStyle != currentStyle;
         boolean rhythmChanged = inSec != currentIn || holdSec != currentHold
                 || outSec != currentOut || pauseSec != currentPause;
         if (synth != null && (styleChanged || rhythmChanged)) {
-            if (rhythmChanged && smokeMode == MODE_SMOKE
+            if ((rhythmChanged || styleChanged) && smokeMode == MODE_SMOKE
                     && prefs.getInt(Prefs.SMOKE_STATE, SMOKE_IDLE) == SMOKE_RUNNING) {
                 int done = prefs.getInt(Prefs.SMOKE_CYCLES_DONE, 0);
                 gapRestartOffsetMs = (long) done * (inSec + holdSec + outSec + pauseSec) * 1000L;
@@ -385,6 +385,9 @@ public class BreathService extends Service {
             if (rhythmChanged) {
                 Log.i(TAG, "rhythm=" + inSec + "-" + holdSec + "-" + outSec + "-" + pauseSec
                         + " restart offsetMs=" + gapRestartOffsetMs);
+            }
+            if (styleChanged) {
+                Log.i(TAG, "sound style=" + soundStyle + " restart offsetMs=" + gapRestartOffsetMs);
             }
             stopBreath();
         }

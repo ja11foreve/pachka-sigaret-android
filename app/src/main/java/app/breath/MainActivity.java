@@ -1135,9 +1135,9 @@ public class MainActivity extends AppCompatActivity
 
             TextView about = new TextView(this);
             about.setText(Rhythms.aboutRes(id));
-            about.setTextSize(12.5f);
-            about.setTextColor(ContextCompat.getColor(this, R.color.muted));
-            about.setLineSpacing(0f, 1.06f);
+            about.setTextSize(14f);
+            about.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+            about.setLineSpacing(0f, 1.15f);
             LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             alp.leftMargin = Math.round(30 * d);
