@@ -135,6 +135,8 @@ public class BreathService extends Service {
                 || Prefs.SMOKE_COUNTDOWN_UNTIL.equals(key)
                 || Prefs.SMOKE_COOLDOWN_UNTIL.equals(key)
                 || Prefs.SMOKE_CYCLES_DONE.equals(key)
+                || Prefs.SMOKE_CYCLES_TODAY.equals(key)
+                || Prefs.SMOKE_CYCLES_DATE.equals(key)
                 || Prefs.SMOKE_COUNT_TODAY.equals(key)
                 || Prefs.SMOKE_COUNT_DATE.equals(key)
                 || Prefs.FREE_CYCLES_TODAY.equals(key)
@@ -632,6 +634,22 @@ public class BreathService extends Service {
         return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
     }
 
+    private void addSmokeCyclesToday(int delta) {
+        String t = todayKey();
+        SharedPreferences.Editor ed = prefs.edit();
+        int n;
+        if (!t.equals(prefs.getString(Prefs.SMOKE_CYCLES_DATE, ""))) {
+            n = 0;
+            if (t.equals(prefs.getString(Prefs.SMOKE_COUNT_DATE, ""))) {
+                n = prefs.getInt(Prefs.SMOKE_COUNT_TODAY, 0) * Prefs.smokeMin(prefs);
+            }
+            ed.putString(Prefs.SMOKE_CYCLES_DATE, t);
+        } else {
+            n = prefs.getInt(Prefs.SMOKE_CYCLES_TODAY, 0);
+        }
+        ed.putInt(Prefs.SMOKE_CYCLES_TODAY, n + delta).apply();
+    }
+
     private void addSmokeToday() {
         String t = todayKey();
         SharedPreferences.Editor ed = prefs.edit();
@@ -702,6 +720,7 @@ public class BreathService extends Service {
                     int stored = prefs.getInt(Prefs.SMOKE_CYCLES_DONE, 0);
                     if (cyc != stored) {
                         prefs.edit().putInt(Prefs.SMOKE_CYCLES_DONE, cyc).apply();
+                        if (cyc > stored) addSmokeCyclesToday(cyc - stored);
                     }
                     if (cyc >= maxCyc) {
                         Toast.makeText(getApplicationContext(),

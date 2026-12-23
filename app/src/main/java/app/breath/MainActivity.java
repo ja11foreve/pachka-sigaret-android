@@ -146,6 +146,7 @@ public class MainActivity extends AppCompatActivity
         cigaretteView = findViewById(R.id.cigaretteView);
         tvStatus = findViewById(R.id.tvStatus);
         tvToday = findViewById(R.id.tvToday);
+        tvToday.setOnClickListener(v -> showTodayTime());
         tvCountdown = findViewById(R.id.tvCountdown);
         tvTracks = findViewById(R.id.tvTracks);
         btnBreath = findViewById(R.id.btnBreath);
@@ -906,6 +907,38 @@ public class MainActivity extends AppCompatActivity
         } catch (Exception e) {
             return 0L;
         }
+    }
+
+    private void showTodayTime() {
+        int mode = prefs.getInt(Prefs.MODE, BreathService.MODE_FREE);
+        int[] r = Rhythms.activeRhythm(prefs);
+        long cycleSec = Math.max(1L, Rhythms.cycleMs(r) / 1000L);
+        long cycles;
+        boolean approxCycles = false;
+        String head;
+        if (mode == BreathService.MODE_SMOKE) {
+            int cig = todayCount(Prefs.SMOKE_COUNT_DATE, Prefs.SMOKE_COUNT_TODAY);
+            head = getResources().getQuantityString(R.plurals.cigarettes_today, cig, cig);
+            String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+            if (today.equals(prefs.getString(Prefs.SMOKE_CYCLES_DATE, ""))) {
+                cycles = prefs.getInt(Prefs.SMOKE_CYCLES_TODAY, 0);
+            } else {
+                cycles = (long) cig * Prefs.smokeMin(prefs);
+                approxCycles = cig > 0;
+            }
+        } else {
+            cycles = todayCount(Prefs.FREE_CYCLES_DATE, Prefs.FREE_CYCLES_TODAY);
+            head = getResources().getQuantityString(R.plurals.cycles_today, (int) cycles, (int) cycles);
+        }
+        long sec = cycles * cycleSec;
+        long minutes = Math.round(sec / 60.0);
+        String line = (approxCycles ? "≈ " : "") + cycles + " × " + cycleSec + " с = " + sec + " с";
+        String total = getString(R.string.today_time_total, minutes, minutes / 60, minutes % 60);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.today_time_title)
+                .setMessage(head + "\n" + line + "\n" + total)
+                .setPositiveButton(R.string.close, null)
+                .show();
     }
 
     private void showAboutDialog() {

@@ -20,6 +20,8 @@ public final class Prefs {
     public static final String SMOKE_COUNTDOWN_UNTIL = "smoke_countdown_until";
     public static final String SMOKE_COOLDOWN_UNTIL = "smoke_cooldown_until";
     public static final String SMOKE_CYCLES_DONE = "smoke_cycles_done";
+    public static final String SMOKE_CYCLES_TODAY = "smoke_cycles_today";
+    public static final String SMOKE_CYCLES_DATE = "smoke_cycles_date";
     public static final String SMOKE_COUNT_TODAY = "smoke_count_today";
     public static final String SMOKE_COUNT_DATE = "smoke_count_date";
     public static final String LAST_SMOKE_WALL = "last_smoke_wall";

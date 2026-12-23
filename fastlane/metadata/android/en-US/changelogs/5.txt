@@ -1,0 +1,1 @@
+Time counter: tap "Today: …" to see breathing time in minutes and hours. Settings now include About: purpose, music, licences.
