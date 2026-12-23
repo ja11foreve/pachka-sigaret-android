@@ -1,0 +1,16 @@
+"Pachka Sigaret" is a calm companion for breathing exercises and tracking breaks between smoke breaks.
+
+Two modes:
+• Free — 8 breathing rhythms (4-4-6, 4-4-8, Box 4-4-4-4, Sleep 4-7-8, Coherent 5-0-5-0, Longer exhale 4-0-6-0 and 4-0-8-0, Morning boost 2-0-2-0) and a custom rhythm with any four phases. Each rhythm comes with a hint: what it is, where and when to use it, how, and what to watch out for.
+• Smoker — a session of several cycles with a pause between them and a break after it. During the break the app gently reminds "Smoke break" and "You can smoke now", and the "One more" button adds 25 minutes to the break.
+
+What else:
+• breathing sound from real recordings: surf, forest, or synthesis;
+• built-in audio player: pick a folder with music — tracks play in a loop;
+• daily stats: cycles and cigarettes;
+• breathing circle with smoke on exhale;
+• works offline: the app does not collect, transmit, or sell data. No ads, no accounts.
+
+Important: the app helps with breathing exercises and is not a medical device. It does not diagnose, treat, or prevent any disease. Consult a doctor if you have health concerns.
+
+The app is intended for adults (18+).

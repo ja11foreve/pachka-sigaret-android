@@ -1,0 +1,230 @@
+package app.breath;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.os.SystemClock;
+import android.util.AttributeSet;
+import android.view.View;
+
+import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+
+/**
+ * Breathing circle. Radius follows the phase; colour follows fill:
+ * empty (after exhale) = warm sand, full (end of inhale + hold) = mint teal.
+ */
+public class BreathView extends View {
+
+    private static final double SCALE_EMPTY = 0.55;
+    private static final double SCALE_FULL = 1.0;
+
+    private boolean breathing = false;
+    private long startedAt = 0L;
+    private int inSec = 4;
+    private int holdSec = 4;
+    private int outSec = 6;
+    private int gapSec = 0;
+
+    private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint smokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int colorEmpty;
+    private final int colorFull;
+    private final float density;
+
+    private RadialGradient cachedGradient;
+    private float cachedGlowRadius = -1f;
+    private float cachedCx;
+    private float cachedCy;
+    private boolean cachedActive;
+    private int cachedGlowAlpha1;
+    private int cachedGlowAlpha2;
+    private int cachedColor = -1;
+
+    public BreathView(Context context, @Nullable AttributeSet attrs) {
+        super(context, attrs);
+        colorEmpty = ContextCompat.getColor(context, R.color.accent);
+        colorFull = ContextCompat.getColor(context, R.color.accent_cool);
+        density = context.getResources().getDisplayMetrics().density;
+        fillPaint.setStyle(Paint.Style.FILL);
+        linePaint.setStyle(Paint.Style.STROKE);
+        smokePaint.setStyle(Paint.Style.FILL);
+    }
+
+    public void setTimeline(boolean breathing, long startedAt,
+                            int inSec, int holdSec, int outSec, int gapSec) {
+        if (this.breathing == breathing && this.startedAt == startedAt
+                && this.inSec == inSec && this.holdSec == holdSec
+                && this.outSec == outSec && this.gapSec == gapSec) {
+            return;
+        }
+        this.breathing = breathing;
+        this.startedAt = startedAt;
+        this.inSec = inSec;
+        this.holdSec = holdSec;
+        this.outSec = outSec;
+        this.gapSec = gapSec;
+        invalidate();
+    }
+
+    private static double smooth(double u) {
+        if (u < 0) u = 0;
+        if (u > 1) u = 1;
+        return u * u * (3.0 - 2.0 * u);
+    }
+
+    private static int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
+    }
+
+    private static int mixColor(int from, int to, float t) {
+        if (t <= 0f) return from;
+        if (t >= 1f) return to;
+        int r = Math.round(Color.red(from) + (Color.red(to) - Color.red(from)) * t);
+        int g = Math.round(Color.green(from) + (Color.green(to) - Color.green(from)) * t);
+        int b = Math.round(Color.blue(from) + (Color.blue(to) - Color.blue(from)) * t);
+        return Color.rgb(r, g, b);
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        int w = getWidth();
+        int h = getHeight();
+        if (w == 0 || h == 0) return;
+
+        float cx = w / 2f;
+        float cy = h / 2f;
+        float rmax = Math.min(w, h) * 0.36f;
+
+        double scale = 0.42;
+        double phasePos = -1.0;
+        boolean active = breathing && startedAt > 0;
+        if (active) {
+            int cycle = Math.max(1, inSec + holdSec + outSec + gapSec);
+            phasePos = ((SystemClock.elapsedRealtime() - startedAt) / 1000.0) % cycle;
+            double inhaleEnd = Math.max(0.01, inSec);
+            double holdEnd = inhaleEnd + holdSec;
+            double exhaleEnd = holdEnd + outSec;
+            if (phasePos < inhaleEnd) {
+                scale = SCALE_EMPTY + (SCALE_FULL - SCALE_EMPTY) * smooth(phasePos / inhaleEnd);
+            } else if (phasePos < holdEnd) {
+                scale = SCALE_FULL;
+            } else if (phasePos < exhaleEnd) {
+                scale = SCALE_FULL - (SCALE_FULL - SCALE_EMPTY) * smooth((phasePos - holdEnd) / outSec);
+            } else {
+                // pause between cycles: empty sand circle
+                scale = SCALE_EMPTY;
+            }
+            postInvalidateOnAnimation();
+        }
+
+        float fill = active
+                ? (float) Math.max(0.0, Math.min(1.0,
+                        (scale - SCALE_EMPTY) / (SCALE_FULL - SCALE_EMPTY)))
+                : 0f;
+        int color = mixColor(colorEmpty, colorFull, fill);
+
+        linePaint.setStrokeWidth(Math.max(1f, density));
+        linePaint.setColor(withAlpha(color, active ? 30 : 18));
+        canvas.drawCircle(cx, cy, rmax, linePaint);
+
+        float r = (float) (rmax * scale);
+        float glowR = r * 1.45f;
+        int a1 = active ? 86 : 30;
+        int a2 = active ? 32 : 12;
+
+        if (cachedGradient == null
+                || Math.abs(glowR - cachedGlowRadius) > 0.4f
+                || cachedCx != cx || cachedCy != cy
+                || cachedActive != active
+                || cachedGlowAlpha1 != a1 || cachedGlowAlpha2 != a2
+                || cachedColor != color) {
+            cachedGradient = new RadialGradient(cx, cy, Math.max(1f, glowR),
+                    new int[]{
+                            withAlpha(color, a1),
+                            withAlpha(color, a2),
+                            withAlpha(color, 0)
+                    },
+                    new float[]{0f, 0.52f, 1f},
+                    Shader.TileMode.CLAMP);
+            cachedGlowRadius = glowR;
+            cachedCx = cx;
+            cachedCy = cy;
+            cachedActive = active;
+            cachedGlowAlpha1 = a1;
+            cachedGlowAlpha2 = a2;
+            cachedColor = color;
+            fillPaint.setShader(cachedGradient);
+        }
+        canvas.drawCircle(cx, cy, glowR, fillPaint);
+
+        linePaint.setStrokeWidth(1.3f * density);
+        linePaint.setColor(withAlpha(color, active ? 170 : 70));
+        canvas.drawCircle(cx, cy, r, linePaint);
+
+        if (active) {
+            double holdEnd = Math.max(0.01, inSec) + holdSec;
+            double exhaleEnd = holdEnd + outSec;
+            if (phasePos >= holdEnd && phasePos < exhaleEnd) {
+                double u = (phasePos - holdEnd) / outSec;
+                drawSmoke(canvas, cx, cy, rmax, u);
+            }
+        }
+    }
+
+    private static double hash(int i, double salt) {
+        double v = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
+        return v - Math.floor(v);
+    }
+
+    /** Exhale smoke for the smoker mode: dense at the start, thins out to nothing. */
+    private void drawSmoke(Canvas canvas, float cx, float cy, float rmax, double u) {
+        double intensity = Math.pow(Math.max(0.0, 1.0 - u), 1.1)
+                * smooth(Math.min(1.0, u / 0.04));
+        if (intensity <= 0.004) return;
+
+        final int baseColor = 0xFFDCE6E2;
+        // big soft clouds
+        drawPuffs(canvas, cx, cy, rmax, u, intensity, baseColor, 0, 10,
+                0.24, 0.18, 0.30, 70.0, 1.15);
+        // small detailed puffs
+        drawPuffs(canvas, cx, cy, rmax, u, intensity, baseColor, 100, 18,
+                0.08, 0.11, 0.15, 115.0, 1.35);
+        smokePaint.setShader(null);
+    }
+
+    private void drawPuffs(Canvas canvas, float cx, float cy, float rmax, double u,
+                           double intensity, int baseColor, int seedBase, int count,
+                           double baseR, double randR, double growR,
+                           double baseAlpha, double spread) {
+        for (int i = 0; i < count; i++) {
+            int seed = seedBase + i;
+            double a1 = hash(seed, 1.0);
+            double a2 = hash(seed, 2.0);
+            double a3 = hash(seed, 3.0);
+            double a4 = hash(seed, 4.0);
+
+            double dir = (a1 - 0.5) * 2.0;
+            double wobble = Math.sin(u * 7.0 + a1 * 6.283) * 0.07;
+            double kx = cx + (dir * 0.45 + wobble) * rmax * spread
+                    * (0.60 + 0.80 * u) * (0.65 + 0.35 * a2);
+            double ky = cy - rmax * (0.02 + (0.15 + 1.05 * a3) * u * 1.25)
+                    + (a4 - 0.5) * rmax * 0.45 * (0.4 + 0.6 * u);
+            double kr = rmax * (baseR + randR * a4 + growR * u);
+            double ka = baseAlpha * intensity * (0.5 + 0.5 * a2) * (1.0 - 0.30 * u);
+            if (kr < 1.0 || ka < 0.4) continue;
+
+            RadialGradient g = new RadialGradient((float) kx, (float) ky, (float) kr,
+                    new int[]{withAlpha(baseColor, (int) Math.min(255.0, ka)),
+                            withAlpha(baseColor, (int) (ka * 0.45)),
+                            withAlpha(baseColor, 0)},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+            smokePaint.setShader(g);
+            canvas.drawCircle((float) kx, (float) ky, (float) kr, smokePaint);
+        }
+    }
+}

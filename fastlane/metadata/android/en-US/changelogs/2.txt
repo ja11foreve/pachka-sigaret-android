@@ -1,0 +1,1 @@
+Settings now show hints when notifications or exact alarms are disabled, with a shortcut to the system settings.
