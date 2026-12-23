@@ -41,7 +41,17 @@
     <string name="share_app_chooser">Поделиться приложением</string>
     <string name="share_app_text">Пачка сигарет — дыхание по ритму и перерывы между перекурами. Скачать APK: https://github.com/ja11foreve/pachka-sigaret/releases/latest</string>
     <string name="app_releases_url" translatable="false">https://github.com/ja11foreve/pachka-sigaret/releases/latest</string>
+    <string name="app_source_url" translatable="false">https://github.com/ja11foreve/pachka-sigaret-android</string>
     <string name="no_app_for_link">Нет приложения, чтобы открыть ссылку</string>
+    <string name="settings_about">О приложении</string>
+    <string name="about_version">Версия %1$s (сборка %2$d)</string>
+    <string name="about_why_title">Зачем</string>
+    <string name="about_why_text">Приложение помогает делать дыхательные паузы и держать перерывы между перекурами. Автор использует его, чтобы сбить тягу к сигаретам: пауза и переключение внимания иногда помогают, но это не лечение зависимости и не медицинская услуга — доказательств эффективности нет. Не медицинское изделие; при проблемах со здоровьем обратитесь к врачу.</string>
+    <string name="about_music_title">Музыка</string>
+    <string name="about_music_text">Автор слушает Enigma, Enigma &amp; Deep Forest и другие группы; любит Ambient и спокойную электронику — эта атмосфера вдохновила приложение. Это личная заметка, не реклама и не партнёрство.</string>
+    <string name="about_more_title">Ещё</string>
+    <string name="about_more_text">Лицензия GPL-3.0-or-later. Звуки: Luftrum (CC BY 3.0), BigSoundBank / Joseph Sardin (CC0), PDSounds и BambooBeast (public domain), FreePats Upright Piano KW (CC0); полный список — в CREDITS.md на GitHub. Связь: ja11foreve@gmail.com.</string>
+    <string name="about_source_code">Исходный код</string>
     <string name="rhythm_button">Ритм: %1$s · %2$s</string>
     <string name="rhythm_title">Ритм дыхания</string>
     <string name="rhythm_option">%1$s · %2$s</string>

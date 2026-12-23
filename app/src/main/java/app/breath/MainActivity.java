@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.media.AudioManager;
@@ -782,6 +783,14 @@ public class MainActivity extends AppCompatActivity
         releases.setOnClickListener(v -> openReleasesPage());
         box.addView(releases);
 
+        TextView about = new TextView(this);
+        about.setText(R.string.settings_about);
+        about.setTextSize(14);
+        about.setTextColor(ContextCompat.getColor(this, R.color.accent));
+        about.setPadding(0, Math.round(12 * d), 0, 0);
+        about.setOnClickListener(v -> showAboutDialog());
+        box.addView(about);
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
         scroll.addView(box);
@@ -871,12 +880,74 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void openReleasesPage() {
+        openUrl(getString(R.string.app_releases_url));
+    }
+
+    private void openUrl(String url) {
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW,
-                    Uri.parse(getString(R.string.app_releases_url))));
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Exception e) {
             Toast.makeText(this, R.string.no_app_for_link, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private String appVersionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private long appVersionCode() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+        } catch (Exception e) {
+            return 0L;
+        }
+    }
+
+    private void showAboutDialog() {
+        float d = getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Math.round(24 * d), Math.round(2 * d), Math.round(24 * d), Math.round(8 * d));
+
+        TextView version = new TextView(this);
+        version.setText(getString(R.string.about_version, appVersionName(), appVersionCode()));
+        version.setTextSize(13);
+        version.setTextColor(ContextCompat.getColor(this, R.color.muted));
+        box.addView(version);
+
+        addAboutSection(box, d, R.string.about_why_title, R.string.about_why_text);
+        addAboutSection(box, d, R.string.about_music_title, R.string.about_music_text);
+        addAboutSection(box, d, R.string.about_more_title, R.string.about_more_text);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.addView(box);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.settings_about)
+                .setView(scroll)
+                .setPositiveButton(R.string.close, null)
+                .setNeutralButton(R.string.about_source_code,
+                        (d2, w) -> openUrl(getString(R.string.app_source_url)))
+                .show();
+    }
+
+    private void addAboutSection(LinearLayout box, float d, int titleRes, int textRes) {
+        TextView head = new TextView(this);
+        head.setText(titleRes);
+        head.setTextSize(13);
+        head.setTextColor(ContextCompat.getColor(this, R.color.accent));
+        head.setPadding(0, Math.round(10 * d), 0, Math.round(1 * d));
+        box.addView(head);
+        TextView body = new TextView(this);
+        body.setText(textRes);
+        body.setTextSize(14);
+        body.setTextColor(ContextCompat.getColor(this, R.color.text));
+        box.addView(body);
     }
 
     private void showPrivacyDialog() {
