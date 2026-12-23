@@ -912,31 +912,43 @@ public class MainActivity extends AppCompatActivity
     private void showTodayTime() {
         int mode = prefs.getInt(Prefs.MODE, BreathService.MODE_FREE);
         int[] r = Rhythms.activeRhythm(prefs);
-        long cycleSec = Math.max(1L, Rhythms.cycleMs(r) / 1000L);
-        long cycles;
-        boolean approxCycles = false;
+        long cycleMs = Rhythms.cycleMs(r);
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        long sec;
+        boolean approx = false;
         String head;
         if (mode == BreathService.MODE_SMOKE) {
             int cig = todayCount(Prefs.SMOKE_COUNT_DATE, Prefs.SMOKE_COUNT_TODAY);
             head = getResources().getQuantityString(R.plurals.cigarettes_today, cig, cig);
-            String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
-            if (today.equals(prefs.getString(Prefs.SMOKE_CYCLES_DATE, ""))) {
-                cycles = prefs.getInt(Prefs.SMOKE_CYCLES_TODAY, 0);
+            if (today.equals(prefs.getString(Prefs.SMOKE_SEC_DATE, ""))) {
+                sec = prefs.getLong(Prefs.SMOKE_SEC_TODAY, 0L);
             } else {
-                cycles = (long) cig * Prefs.smokeMin(prefs);
-                approxCycles = cig > 0;
+                long cycles;
+                if (today.equals(prefs.getString(Prefs.SMOKE_CYCLES_DATE, ""))) {
+                    cycles = prefs.getInt(Prefs.SMOKE_CYCLES_TODAY, 0);
+                } else {
+                    cycles = (long) cig * Prefs.smokeMin(prefs);
+                }
+                sec = cycles * cycleMs;
+                approx = cycles > 0;
             }
         } else {
-            cycles = todayCount(Prefs.FREE_CYCLES_DATE, Prefs.FREE_CYCLES_TODAY);
+            long cycles = todayCount(Prefs.FREE_CYCLES_DATE, Prefs.FREE_CYCLES_TODAY);
             head = getResources().getQuantityString(R.plurals.cycles_today, (int) cycles, (int) cycles);
+            if (today.equals(prefs.getString(Prefs.FREE_SEC_DATE, ""))) {
+                sec = prefs.getLong(Prefs.FREE_SEC_TODAY, 0L);
+            } else {
+                sec = cycles * cycleMs;
+                approx = cycles > 0;
+            }
         }
-        long sec = cycles * cycleSec;
-        long minutes = Math.round(sec / 60.0);
-        String line = (approxCycles ? "≈ " : "") + cycles + " × " + cycleSec + " с = " + sec + " с";
+        long seconds = Math.round(sec / 1000.0);
+        long minutes = Math.round(seconds / 60.0);
         String total = getString(R.string.today_time_total, minutes, minutes / 60, minutes % 60);
+        String msg = head + "\n" + (approx ? "≈ " : "") + seconds + " с · " + total;
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.today_time_title)
-                .setMessage(head + "\n" + line + "\n" + total)
+                .setMessage(msg)
                 .setPositiveButton(R.string.close, null)
                 .show();
     }

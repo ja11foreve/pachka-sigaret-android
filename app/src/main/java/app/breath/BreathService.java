@@ -137,6 +137,10 @@ public class BreathService extends Service {
                 || Prefs.SMOKE_CYCLES_DONE.equals(key)
                 || Prefs.SMOKE_CYCLES_TODAY.equals(key)
                 || Prefs.SMOKE_CYCLES_DATE.equals(key)
+                || Prefs.SMOKE_SEC_TODAY.equals(key)
+                || Prefs.SMOKE_SEC_DATE.equals(key)
+                || Prefs.FREE_SEC_TODAY.equals(key)
+                || Prefs.FREE_SEC_DATE.equals(key)
                 || Prefs.SMOKE_COUNT_TODAY.equals(key)
                 || Prefs.SMOKE_COUNT_DATE.equals(key)
                 || Prefs.FREE_CYCLES_TODAY.equals(key)
@@ -647,7 +651,16 @@ public class BreathService extends Service {
         } else {
             n = prefs.getInt(Prefs.SMOKE_CYCLES_TODAY, 0);
         }
-        ed.putInt(Prefs.SMOKE_CYCLES_TODAY, n + delta).apply();
+        ed.putInt(Prefs.SMOKE_CYCLES_TODAY, n + delta);
+        long cycleMs = Rhythms.cycleMs(Rhythms.activeRhythm(prefs));
+        long sec;
+        if (!t.equals(prefs.getString(Prefs.SMOKE_SEC_DATE, ""))) {
+            sec = (long) n * cycleMs;
+            ed.putString(Prefs.SMOKE_SEC_DATE, t);
+        } else {
+            sec = prefs.getLong(Prefs.SMOKE_SEC_TODAY, 0L);
+        }
+        ed.putLong(Prefs.SMOKE_SEC_TODAY, sec + (long) delta * cycleMs).apply();
     }
 
     private void addSmokeToday() {
@@ -673,7 +686,16 @@ public class BreathService extends Service {
         } else {
             n = prefs.getInt(Prefs.FREE_CYCLES_TODAY, 0);
         }
-        ed.putInt(Prefs.FREE_CYCLES_TODAY, n + delta).apply();
+        ed.putInt(Prefs.FREE_CYCLES_TODAY, n + delta);
+        long cycleMs = Rhythms.cycleMs(Rhythms.activeRhythm(prefs));
+        long sec;
+        if (!t.equals(prefs.getString(Prefs.FREE_SEC_DATE, ""))) {
+            sec = (long) n * cycleMs;
+            ed.putString(Prefs.FREE_SEC_DATE, t);
+        } else {
+            sec = prefs.getLong(Prefs.FREE_SEC_TODAY, 0L);
+        }
+        ed.putLong(Prefs.FREE_SEC_TODAY, sec + (long) delta * cycleMs).apply();
     }
 
     private void tick() {

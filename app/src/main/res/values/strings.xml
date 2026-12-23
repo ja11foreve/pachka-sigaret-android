@@ -52,7 +52,7 @@
     <string name="about_more_title">Ещё</string>
     <string name="about_more_text">Лицензия GPL-3.0-or-later. Звуки: Luftrum (CC BY 3.0), BigSoundBank / Joseph Sardin (CC0), PDSounds и BambooBeast (public domain), FreePats Upright Piano KW (CC0); полный список — в CREDITS.md на GitHub. Связь: ja11foreve@gmail.com.</string>
     <string name="today_time_title">Дыхание сегодня</string>
-    <string name="today_time_total">≈ %1$d мин (%2$d ч %3$d мин)</string>
+    <string name="today_time_total">%1$d мин (%2$d ч %3$d мин)</string>
     <string name="about_source_code">Исходный код</string>
     <string name="rhythm_button">Ритм: %1$s · %2$s</string>
     <string name="rhythm_title">Ритм дыхания</string>

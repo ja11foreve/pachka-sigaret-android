@@ -22,6 +22,8 @@ public final class Prefs {
     public static final String SMOKE_CYCLES_DONE = "smoke_cycles_done";
     public static final String SMOKE_CYCLES_TODAY = "smoke_cycles_today";
     public static final String SMOKE_CYCLES_DATE = "smoke_cycles_date";
+    public static final String SMOKE_SEC_TODAY = "smoke_sec_today";
+    public static final String SMOKE_SEC_DATE = "smoke_sec_date";
     public static final String SMOKE_COUNT_TODAY = "smoke_count_today";
     public static final String SMOKE_COUNT_DATE = "smoke_count_date";
     public static final String LAST_SMOKE_WALL = "last_smoke_wall";
@@ -30,6 +32,8 @@ public final class Prefs {
     public static final String SMOKE_EXTRA_ACTIVE = "smoke_extra_active";
     public static final String FREE_CYCLES_TODAY = "free_cycles_today";
     public static final String FREE_CYCLES_DATE = "free_cycles_date";
+    public static final String FREE_SEC_TODAY = "free_sec_today";
+    public static final String FREE_SEC_DATE = "free_sec_date";
     public static final String FREE_SESSION_STARTED = "free_session_started";
     public static final String FREE_SESSION_CYCLES = "free_session_cycles";
     public static final String LOCKED = "locked";

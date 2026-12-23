@@ -1,0 +1,1 @@
+Accurate time counter: breathing seconds are accumulated by each cycle actual length in both modes. Tap "Today: …" to see minutes and hours.
