@@ -34,6 +34,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 
 public class BreathService extends Service {
     private static final String TAG = "BreathService";
@@ -89,9 +90,31 @@ public class BreathService extends Service {
     private boolean playerReady = false;
     private int playerIndex = -1;
     private List<String> currentTracks = Collections.emptyList();
+    // Shuffle bag: order of currentTracks indices for the current pass, plus the
+    // first k indices of the previous pass (to make the next pass look less similar).
+    private static final int BAG_CANDIDATES = 32;
+    private final ArrayList<Integer> bag = new ArrayList<>();
+    private int bagPos = -1;
+    private int[] prevBagHead = new int[0];
+    private int bagCount = 0;
+    private final Random shuffleRnd = new Random();
     private PowerManager.WakeLock wakeLock;
     private boolean foregroundStarted = false;
     private String lastNotifSig = "";
+    private PhaseTicks phaseTicks;
+    private long lastTickBoundaryAbs = -1L;
+    private long armedBoundaryAbs = -1L;
+    private boolean armedNoteOut = false;
+
+    private final Runnable phaseTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            lastTickBoundaryAbs = armedBoundaryAbs;
+            playPhaseTick(armedNoteOut);
+        }
+    };
+
+    private final Runnable startNoteRunnable = () -> playPhaseTick(false);
 
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -117,7 +140,10 @@ public class BreathService extends Service {
                 || Prefs.FREE_CYCLES_TODAY.equals(key)
                 || Prefs.FREE_CYCLES_DATE.equals(key)
                 || Prefs.FREE_SESSION_STARTED.equals(key)
-                || Prefs.FREE_SESSION_CYCLES.equals(key);
+                || Prefs.FREE_SESSION_CYCLES.equals(key)
+                || Prefs.PHASE_TICKS.equals(key)
+                || Prefs.PHASE_TICK_STYLE.equals(key)
+                || Prefs.MUSIC_RECENT.equals(key);
     }
 
     private final SharedPreferences.OnSharedPreferenceChangeListener prefListener =
@@ -365,8 +391,15 @@ public class BreathService extends Service {
                 gapRestartOffsetMs = 0L;
                 BreathEngine.TimelineListener cb = start -> main.post(() -> {
                     if (gen == synthGen) {
-                        prefs.edit().putLong(Prefs.BREATH_STARTED, start - offset).apply();
+                        long startedAt = start - offset;
+                        prefs.edit().putLong(Prefs.BREATH_STARTED, startedAt).apply();
                         updateNotification();
+                        if (offset == 0L) {
+                            main.removeCallbacks(startNoteRunnable);
+                            long delay = Math.max(0L,
+                                    startedAt - SystemClock.elapsedRealtime() - audioLatencyMs());
+                            main.postDelayed(startNoteRunnable, delay);
+                        }
                     }
                 });
                 BreathEngine s;
@@ -401,16 +434,23 @@ public class BreathService extends Service {
             currentTracks = tracks;
             releasePlayer();
             playerIndex = -1;
+            bag.clear();
+            bagPos = -1;
+            prevBagHead = new int[0];
             clearState();
             prefs.edit().putBoolean(Prefs.MUSIC_PAUSED, false).apply();
             if (musicOn && !currentTracks.isEmpty()) {
-                startMusicFrom(0, 0);
+                startBag();
             }
         } else if (musicOn) {
             if (currentTracks.isEmpty()) {
                 STATE.active = false;
             } else if (player == null) {
-                startMusicFrom(playerIndex >= 0 ? playerIndex : 0, 0);
+                if (bag.isEmpty()) {
+                    startBag();
+                } else {
+                    startMusicFrom(bag.get(Math.min(Math.max(bagPos, 0), bag.size() - 1)), 0);
+                }
             } else if (playerReady) {
                 try {
                     player.setVolume(musicVol, musicVol);
@@ -423,6 +463,74 @@ public class BreathService extends Service {
             clearState();
             Log.i(TAG, "music stop");
         }
+    }
+
+    private void schedulePhaseTick() {
+        main.removeCallbacks(phaseTickRunnable);
+        if (!prefs.getBoolean(Prefs.PHASE_TICKS, false) || !breathRunning()) {
+            lastTickBoundaryAbs = -1L;
+            return;
+        }
+        long started = prefs.getLong(Prefs.BREATH_STARTED, 0L);
+        if (started <= 0L) return;
+        int[] r = Rhythms.activeRhythm(prefs);
+        long cycle = Rhythms.cycleMs(r);
+        if (cycle <= 0L) return;
+        long now = SystemClock.elapsedRealtime();
+        if (now < started) return;
+        long pos = (now - started) % cycle;
+        long cycleStartAbs = now - pos;
+        boolean[] outFlag = new boolean[1];
+        long next = nextNoteEventMs(r, pos, outFlag);
+        // Skip an event that has already been played (the note is armed early
+        // for output latency, and the 250 ms service ticker may run before the
+        // nominal boundary passes).
+        while (next >= 0L && cycleStartAbs + next <= lastTickBoundaryAbs) {
+            pos = next;
+            next = nextNoteEventMs(r, pos, outFlag);
+        }
+        if (next < 0L) return;
+        long boundaryAbs = cycleStartAbs + next;
+        long delay = Math.max(0L, boundaryAbs - now - audioLatencyMs());
+        armedBoundaryAbs = boundaryAbs;
+        armedNoteOut = outFlag[0];
+        main.postDelayed(phaseTickRunnable, delay);
+    }
+
+    private boolean breathRunning() {
+        if (synth == null || !prefs.getBoolean(Prefs.BREATH_ON, false)) return false;
+        if (prefs.getInt(Prefs.MODE, MODE_FREE) != MODE_SMOKE) return true;
+        return effectiveSmokeState() == SMOKE_RUNNING;
+    }
+
+    /**
+     * Next piano hint in the current cycle: exhale start (in+hold) plays G4,
+     * cycle end (next inhale start) plays C5. Strictly after {@code pos}.
+     */
+    private static long nextNoteEventMs(int[] r, long pos, boolean[] outFlag) {
+        long in = r[0] * 1000L;
+        long hold = r[1] * 1000L;
+        long out = r[2] * 1000L;
+        long pause = r[3] * 1000L;
+        long outStart = in + hold;
+        long cycle = in + hold + out + pause;
+        if (outStart > pos) {
+            outFlag[0] = true;
+            return outStart;
+        }
+        if (cycle > pos) {
+            outFlag[0] = false;
+            return cycle;
+        }
+        return -1L;
+    }
+
+    private void playPhaseTick(boolean outNote) {
+        if (!prefs.getBoolean(Prefs.PHASE_TICKS, false) || !breathRunning()) return;
+        float vol = prefs.getFloat(Prefs.BREATH_VOL, Prefs.DEFAULT_BREATH_VOL);
+        int style = prefs.getInt(Prefs.PHASE_TICK_STYLE, PhaseTicks.STYLE_SOFT);
+        if (phaseTicks == null) phaseTicks = new PhaseTicks(getAssets());
+        phaseTicks.play(vol, outNote, style);
     }
 
     // ---- smoker mode ----
@@ -551,6 +659,7 @@ public class BreathService extends Service {
     }
 
     private void tick() {
+        schedulePhaseTick();
         if (prefs.getBoolean(Prefs.MUSIC_ON, false) && player != null && playerReady) {
             try {
                 STATE.positionMs = player.getCurrentPosition();
@@ -650,6 +759,125 @@ public class BreathService extends Service {
         return out;
     }
 
+    private List<String> readRecent() {
+        List<String> out = new ArrayList<>();
+        String raw = prefs.getString(Prefs.MUSIC_RECENT, "");
+        if (raw != null && !raw.isEmpty()) {
+            for (String s : raw.split("\n")) {
+                if (!s.isEmpty() && !out.contains(s)) out.add(s);
+            }
+        }
+        while (out.size() > 5) out.remove(0);
+        return out;
+    }
+
+    private void rememberPlayed(int index) {
+        if (index < 0 || index >= currentTracks.size()) return;
+        List<String> recent = readRecent();
+        String uri = currentTracks.get(index);
+        recent.remove(uri);
+        recent.add(uri);
+        while (recent.size() > 5) recent.remove(0);
+        StringBuilder sb = new StringBuilder();
+        for (int j = 0; j < recent.size(); j++) {
+            if (j > 0) sb.append('\n');
+            sb.append(recent.get(j));
+        }
+        prefs.edit().putString(Prefs.MUSIC_RECENT, sb.toString()).apply();
+    }
+
+    private static int bagK(int n) {
+        int k = Math.min(5, Math.max(2, n / 4));
+        return Math.min(k, n - 1);
+    }
+
+    private long scoreBag(int[] order, int k, List<Integer> recentIdx, int[] prevHead) {
+        long score = 0;
+        for (int pos = 0; pos < k && pos < order.length; pos++) {
+            int idx = order[pos];
+            int ri = recentIdx.indexOf(idx);
+            if (ri >= 0) {
+                score += 100L * (k - pos) * (ri + 1);
+            }
+            for (int p = 0; p < prevHead.length; p++) {
+                if (prevHead[p] == idx) {
+                    score += 40L * (k - pos) * (prevHead.length - p);
+                }
+            }
+        }
+        return score;
+    }
+
+    /** Build the next shuffle pass: 32 random orders, keep the freshest one. */
+    private void newBag() {
+        int n = currentTracks.size();
+        bag.clear();
+        bagPos = -1;
+        if (n == 0) return;
+        int k = bagK(n);
+        List<Integer> recentIdx = new ArrayList<>();
+        for (String uri : readRecent()) {
+            int idx = currentTracks.indexOf(uri);
+            if (idx >= 0 && !recentIdx.contains(idx)) recentIdx.add(idx);
+        }
+        while (recentIdx.size() > k) recentIdx.remove(0);
+        int lastIdx = recentIdx.isEmpty() ? -1 : recentIdx.get(recentIdx.size() - 1);
+        int[] cand = new int[n];
+        int[] best = null;
+        long bestScore = Long.MAX_VALUE;
+        for (int t = 0; t < BAG_CANDIDATES; t++) {
+            for (int i = 0; i < n; i++) cand[i] = i;
+            for (int i = n - 1; i > 0; i--) {
+                int j = shuffleRnd.nextInt(i + 1);
+                int tmp = cand[i];
+                cand[i] = cand[j];
+                cand[j] = tmp;
+            }
+            if (n > 1 && cand[0] == lastIdx) continue;
+            long sc = scoreBag(cand, k, recentIdx, prevBagHead);
+            if (best == null || sc < bestScore) {
+                bestScore = sc;
+                best = cand.clone();
+            }
+        }
+        if (best == null) {
+            best = new int[n];
+            for (int i = 0; i < n; i++) best[i] = i;
+            for (int i = n - 1; i > 0; i--) {
+                int j = shuffleRnd.nextInt(i + 1);
+                int tmp = best[i];
+                best[i] = best[j];
+                best[j] = tmp;
+            }
+        }
+        for (int i = 0; i < n; i++) bag.add(best[i]);
+        int headLen = Math.min(k, n);
+        prevBagHead = new int[headLen];
+        System.arraycopy(best, 0, prevBagHead, 0, headLen);
+        bagCount++;
+        Log.i(TAG, "shuffle bag #" + bagCount + " k=" + k + " recent=" + recentIdx + " " + bag);
+    }
+
+    private void startBag() {
+        if (currentTracks.isEmpty()) return;
+        newBag();
+        if (bag.isEmpty()) return;
+        bagPos = 0;
+        startMusicFrom(bag.get(0), 0);
+    }
+
+    private void nextInBag(int attempts) {
+        if (currentTracks.isEmpty()) return;
+        if (bag.isEmpty() || bagPos + 1 >= bag.size()) {
+            newBag();
+            bagPos = 0;
+        } else {
+            bagPos++;
+        }
+        if (bag.isEmpty()) return;
+        startMusicFrom(bag.get(bagPos), attempts);
+    }
+
     private void startMusicFrom(int index, int attempts) {
         if (currentTracks.isEmpty()) return;
         releasePlayer();
@@ -690,21 +918,19 @@ public class BreathService extends Service {
                 STATE.playing = on && !paused;
                 if (on && !paused) {
                     p.start();
-                    Log.i(TAG, "music play idx=" + playerIndex);
+                    Log.i(TAG, "music play idx=" + playerIndex + " bagPos=" + bagPos);
+                    rememberPlayed(i);
                 }
             });
             mp.setOnCompletionListener(p -> {
                 if (player != p) return;
                 boolean repeatOne = prefs.getBoolean(Prefs.REPEAT_ONE, false);
-                int next;
                 if (repeatOne) {
-                    next = playerIndex;
+                    startMusicFrom(playerIndex, 0);
                 } else {
                     prefs.edit().putBoolean(Prefs.MUSIC_PAUSED, false).apply();
-                    next = playerIndex + 1;
-                    if (next >= currentTracks.size()) next = 0;
+                    nextInBag(0);
                 }
-                startMusicFrom(next, 0);
             });
             mp.setOnErrorListener((p, what, extra) -> {
                 Log.w(TAG, "music error " + what + " " + extra);
@@ -716,7 +942,7 @@ public class BreathService extends Service {
                     } catch (Exception ignored) {
                     }
                     if (prefs.getBoolean(Prefs.MUSIC_ON, false)) {
-                        startMusicFrom(i + 1, attempts + 1);
+                        nextInBag(attempts + 1);
                     }
                 }
                 return true;
@@ -733,7 +959,7 @@ public class BreathService extends Service {
                 }
             }
             if (prefs.getBoolean(Prefs.MUSIC_ON, false)) {
-                startMusicFrom(index + 1, attempts + 1);
+                nextInBag(attempts + 1);
             }
         }
     }
@@ -742,7 +968,11 @@ public class BreathService extends Service {
         if (!prefs.getBoolean(Prefs.MUSIC_ON, false)) return;
         if (player == null) {
             prefs.edit().putBoolean(Prefs.MUSIC_PAUSED, false).apply();
-            startMusicFrom(playerIndex >= 0 ? playerIndex : 0, 0);
+            if (bag.isEmpty()) {
+                startBag();
+            } else {
+                startMusicFrom(bag.get(Math.min(Math.max(bagPos, 0), bag.size() - 1)), 0);
+            }
             return;
         }
         if (!playerReady) return;
@@ -768,7 +998,7 @@ public class BreathService extends Service {
     private void musicNext() {
         if (currentTracks.isEmpty()) return;
         prefs.edit().putBoolean(Prefs.MUSIC_PAUSED, false).apply();
-        startMusicFrom(playerIndex + 1, 0);
+        nextInBag(0);
     }
 
     private void musicPrev() {
@@ -784,7 +1014,12 @@ public class BreathService extends Service {
             }
         }
         prefs.edit().putBoolean(Prefs.MUSIC_PAUSED, false).apply();
-        startMusicFrom(playerIndex - 1, 0);
+        if (!bag.isEmpty() && bagPos > 0) {
+            bagPos--;
+            startMusicFrom(bag.get(bagPos), 0);
+        } else {
+            startMusicFrom(playerIndex >= 0 ? playerIndex : 0, 0);
+        }
     }
 
     private void musicSeek(long ms) {
@@ -832,6 +1067,8 @@ public class BreathService extends Service {
     }
 
     private void stopBreath() {
+        main.removeCallbacks(phaseTickRunnable);
+        main.removeCallbacks(startNoteRunnable);
         ++synthGen;
         if (synth != null) {
             synth.stop();
@@ -866,6 +1103,10 @@ public class BreathService extends Service {
     @Override
     public void onDestroy() {
         main.removeCallbacksAndMessages(null);
+        if (phaseTicks != null) {
+            phaseTicks.release();
+            phaseTicks = null;
+        }
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener);
         stopBreath();
         releasePlayer();

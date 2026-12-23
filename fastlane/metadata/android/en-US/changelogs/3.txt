@@ -1,0 +1,1 @@
+Quiet phase hints: soft piano notes on inhale and exhale (C4/G3); a brighter variant (C5/G4) can be selected in Settings. Off by default. Music now plays in shuffle order without repeats.

@@ -25,6 +25,10 @@
     <string name="close">Закрыть</string>
     <string name="settings_title">Настройки</string>
     <string name="reminders_title">Напоминания о перекуре</string>
+    <string name="settings_phase_ticks">Тихие подсказки фаз</string>
+    <string name="settings_tick_style_title">Звук подсказок</string>
+    <string name="tick_style_soft">Мягкий — ниже и тише</string>
+    <string name="tick_style_bright">Громче — выше и ярче</string>
     <string name="settings_notif_off">Уведомления выключены — напоминания не покажутся · Открыть настройки</string>
     <string name="settings_exact_off">Точные напоминания выключены — могут опаздывать · Открыть настройки</string>
     <string name="gap_title">Пауза между циклами</string>

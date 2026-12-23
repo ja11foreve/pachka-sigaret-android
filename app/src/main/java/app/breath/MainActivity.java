@@ -678,6 +678,57 @@ public class MainActivity extends AppCompatActivity
         });
         box.addView(group);
 
+        MaterialSwitch swTicks = new MaterialSwitch(this);
+        swTicks.setText(R.string.settings_phase_ticks);
+        swTicks.setTextSize(15);
+        swTicks.setTextColor(ContextCompat.getColor(this, R.color.text));
+        swTicks.setChecked(prefs.getBoolean(Prefs.PHASE_TICKS, false));
+        LinearLayout.LayoutParams lpTicks = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpTicks.topMargin = Math.round(14 * d);
+        box.addView(swTicks, lpTicks);
+
+        LinearLayout tickSoundBlock = new LinearLayout(this);
+        tickSoundBlock.setOrientation(LinearLayout.VERTICAL);
+        TextView tickSoundLabel = new TextView(this);
+        tickSoundLabel.setText(R.string.settings_tick_style_title);
+        tickSoundLabel.setTextSize(14);
+        tickSoundLabel.setTextColor(ContextCompat.getColor(this, R.color.muted));
+        tickSoundLabel.setPadding(0, Math.round(10 * d), 0, 0);
+        tickSoundBlock.addView(tickSoundLabel);
+
+        RadioGroup tickGroup = new RadioGroup(this);
+        String[] tickItems = {
+                getString(R.string.tick_style_soft),
+                getString(R.string.tick_style_bright)
+        };
+        int[] tickIds = new int[tickItems.length];
+        for (int i = 0; i < tickItems.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(View.generateViewId());
+            rb.setText(tickItems[i]);
+            rb.setTextSize(15);
+            rb.setTextColor(ContextCompat.getColor(this, R.color.text));
+            rb.setPadding(0, Math.round(2 * d), 0, Math.round(2 * d));
+            tickGroup.addView(rb);
+            tickIds[i] = rb.getId();
+        }
+        int curTickStyle = prefs.getInt(Prefs.PHASE_TICK_STYLE, 0);
+        tickGroup.check(tickIds[Math.max(0, Math.min(curTickStyle, tickIds.length - 1))]);
+        tickGroup.setOnCheckedChangeListener((g, id) -> {
+            int idx = (id == tickIds[0]) ? 0 : 1;
+            prefs.edit().putInt(Prefs.PHASE_TICK_STYLE, idx).apply();
+        });
+        tickSoundBlock.addView(tickGroup);
+        boolean ticksOn = prefs.getBoolean(Prefs.PHASE_TICKS, false);
+        tickSoundBlock.setVisibility(ticksOn ? View.VISIBLE : View.GONE);
+        box.addView(tickSoundBlock);
+
+        swTicks.setOnCheckedChangeListener((b, on) -> {
+            prefs.edit().putBoolean(Prefs.PHASE_TICKS, on).apply();
+            tickSoundBlock.setVisibility(on ? View.VISIBLE : View.GONE);
+        });
+
         MaterialSwitch sw = new MaterialSwitch(this);
         sw.setText(R.string.reminders_title);
         sw.setTextSize(15);

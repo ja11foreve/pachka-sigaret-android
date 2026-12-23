@@ -73,7 +73,10 @@ public final class Prefs {
     public static final String FREE_PAUSE = "free_pause";
 
     public static final String TRACKS = "tracks";
+    public static final String MUSIC_RECENT = "music_recent"; // newline-separated URIs of recently played tracks
     public static final String ASKED_NOTIF = "asked_notif";
+    public static final String PHASE_TICKS = "phase_ticks"; // quiet tick on phase changes, default off
+    public static final String PHASE_TICK_STYLE = "phase_tick_style"; // 0 = soft C4/G3 (default), 1 = brighter C5/G4
 
     public static final float DEFAULT_BREATH_VOL = 0.8f;
     public static final float DEFAULT_MUSIC_VOL = 0.7f;
