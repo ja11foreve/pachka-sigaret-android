@@ -11,3 +11,5 @@ NOTES.md
 *.p12
 .idea/
 *.iml
+
+__pycache__/
