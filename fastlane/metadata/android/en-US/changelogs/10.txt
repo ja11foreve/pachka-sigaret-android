@@ -1,0 +1,1 @@
+The notification now always shows the motto "Я НЕ ХОЧУ КУРИТЬ" as its title, with the current breathing phase and mode/rhythm below: "Вдох · 3 с · Дыхание 4-4-6". In Smoker mode the circle no longer overlaps the cigarette bar, and the yellow filter is labelled "фильтр" in yellow.

@@ -45,6 +45,7 @@
     <string name="no_app_for_link">Нет приложения, чтобы открыть ссылку</string>
     <string name="settings_about">О приложении</string>
     <string name="no_smoke_motto">Я НЕ ХОЧУ КУРИТЬ</string>
+    <string name="cigarette_filter">фильтр</string>
     <string name="sound_desc_surf">Океанская волна на вдохе и выдохе; на задержке — гонг и поющая чаша. Реальная запись.</string>
     <string name="sound_desc_synth">Сгенерировано в коде: шум-волна и тона; на задержке — свой синтезированный аккорд (колокольчик C4+G4+C5), без записей.</string>
     <string name="sound_desc_forest">Ветер в деревьях и шум листвы на вдохе и выдохе; на задержке — гонг и поющая чаша. Реальная запись.</string>
