@@ -84,6 +84,9 @@ public final class Prefs {
     public static final String PHASE_TICKS = "phase_ticks"; // quiet tick on phase changes, default off
     public static final String PHASE_TICK_STYLE = "phase_tick_style"; // 0 = soft C4/G3 (default), 1 = brighter C5/G4
     public static final String MANTRA_ON = "mantra_on"; // living mantra Я / МОГУ on the main screen, default on
+    public static final String MANTRA_TEXT = "mantra_text"; // custom mantra, empty = default Я МОГУ
+    public static final String HAPTIC_PHASES = "haptic_phases"; // soft vibration on inhale/exhale, default off
+    public static final String KEEP_SCREEN_ON = "keep_screen_on"; // keep screen awake in the app, default on
 
     public static final float DEFAULT_BREATH_VOL = 0.8f;
     public static final float DEFAULT_MUSIC_VOL = 0.7f;

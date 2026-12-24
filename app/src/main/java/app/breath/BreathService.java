@@ -19,6 +19,8 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.provider.OpenableColumns;
 import android.util.Log;
 import android.widget.Toast;
@@ -102,6 +104,8 @@ public class BreathService extends Service {
     private boolean foregroundStarted = false;
     private String lastNotifSig = "";
     private PhaseTicks phaseTicks;
+    private Vibrator vibrator;
+    private int lastHapticPhase = -1;
     private long lastTickBoundaryAbs = -1L;
     private long armedBoundaryAbs = -1L;
     private boolean armedNoteOut = false;
@@ -149,6 +153,9 @@ public class BreathService extends Service {
                 || Prefs.FREE_SESSION_CYCLES.equals(key)
                 || Prefs.PHASE_TICKS.equals(key)
                 || Prefs.PHASE_TICK_STYLE.equals(key)
+                || Prefs.MANTRA_ON.equals(key)
+                || Prefs.MANTRA_TEXT.equals(key)
+                || Prefs.HAPTIC_PHASES.equals(key)
                 || Prefs.MUSIC_RECENT.equals(key);
     }
 
@@ -703,6 +710,7 @@ public class BreathService extends Service {
 
     private void tick() {
         schedulePhaseTick();
+        updateHaptics();
         if (prefs.getBoolean(Prefs.MUSIC_ON, false) && player != null && playerReady) {
             try {
                 STATE.positionMs = player.getCurrentPosition();
@@ -1113,10 +1121,50 @@ public class BreathService extends Service {
     private void stopBreath() {
         main.removeCallbacks(phaseTickRunnable);
         main.removeCallbacks(startNoteRunnable);
+        lastHapticPhase = -1;
         ++synthGen;
         if (synth != null) {
             synth.stop();
             synth = null;
+        }
+    }
+
+    /** Soft short haptic on inhale (kind 0) and exhale (kind 1); no sound. */
+    private void updateHaptics() {
+        if (!prefs.getBoolean(Prefs.HAPTIC_PHASES, false) || !breathRunning()) {
+            lastHapticPhase = -1;
+            return;
+        }
+        long started = prefs.getLong(Prefs.BREATH_STARTED, 0L);
+        if (started <= 0L) return;
+        int[] r = Rhythms.activeRhythm(prefs);
+        long elapsed = SystemClock.elapsedRealtime() - started;
+        if (elapsed < 0L) elapsed = 0L;
+        int phase = Rhythms.phaseAt(elapsed, r);
+        if (lastHapticPhase == -1) {
+            lastHapticPhase = phase;
+            if (elapsed < 450L && phase == 0) playHaptic(0);
+            return;
+        }
+        if (phase == lastHapticPhase) return;
+        lastHapticPhase = phase;
+        if (phase == 0) playHaptic(0);
+        else if (phase == 2) playHaptic(1);
+    }
+
+    private void playHaptic(int kind) {
+        try {
+            if (vibrator == null) vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+            if (vibrator == null || !vibrator.hasVibrator()) return;
+            long ms = kind == 0 ? 28L : 46L;
+            int amp = kind == 0 ? 70 : 95;
+            VibrationEffect effect = vibrator.hasAmplitudeControl()
+                    ? VibrationEffect.createOneShot(ms, amp)
+                    : VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE);
+            vibrator.vibrate(effect);
+            Log.i(TAG, "haptic " + (kind == 0 ? "inhale" : "exhale") + " ms=" + ms + " amp=" + amp);
+        } catch (Exception e) {
+            Log.w(TAG, "haptic failed: " + e);
         }
     }
 

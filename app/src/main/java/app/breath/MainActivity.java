@@ -1,6 +1,7 @@
 package app.breath;
 
 import android.Manifest;
+import android.app.ActivityManager;
 import android.app.AlarmManager;
 import android.app.NotificationManager;
 import android.content.Context;
@@ -17,12 +18,15 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
@@ -79,6 +83,11 @@ public class MainActivity extends AppCompatActivity
     private CigaretteView quietCigaretteView;
     private ImageButton btnQuietLock;
     private boolean quietShown = false;
+    private String mantraStatic = "Я МОГУ";
+    private String mantraInhale = "Я";
+    private String mantraExhale = "МОГУ";
+    private TextView settingsMantraValue;
+    private boolean awaitingLockTaskConfirm = false;
     private MaterialButton btnBreath;
     private MaterialButton btnExtra;
     private MaterialButton btnMusic;
@@ -165,6 +174,7 @@ public class MainActivity extends AppCompatActivity
         setContentView(R.layout.activity_main);
 
         prefs = Prefs.get(this);
+        loadMantra();
         breathView = findViewById(R.id.breathView);
         auraView = findViewById(R.id.auraView);
         quietAuraView = findViewById(R.id.quietAuraView);
@@ -187,6 +197,7 @@ public class MainActivity extends AppCompatActivity
         btnQuietLock.setOnClickListener(v -> {
             boolean now = !prefs.getBoolean(Prefs.LOCKED, false);
             prefs.edit().putBoolean(Prefs.LOCKED, now).apply();
+            if (now) requestLockTask(); else stopLockTaskSafely();
             applyLock();
         });
         btnQuiet.setOnClickListener(v -> {
@@ -252,6 +263,7 @@ public class MainActivity extends AppCompatActivity
         btnLock.setOnClickListener(v -> {
             boolean now = !prefs.getBoolean(Prefs.LOCKED, false);
             prefs.edit().putBoolean(Prefs.LOCKED, now).apply();
+            if (now) requestLockTask(); else stopLockTaskSafely();
             applyLock();
         });
         btnStop.setOnClickListener(v -> stopEverything());
@@ -487,6 +499,7 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void refreshUi() {
+        loadMantra();
         updating = true;
         boolean musicOn = prefs.getBoolean(Prefs.MUSIC_ON, false);
         int mode = prefs.getInt(Prefs.MODE, BreathService.MODE_FREE);
@@ -585,11 +598,44 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void applyKeepScreenOn() {
-        boolean keep = resumed && !prefs.getBoolean(Prefs.LOCKED, false);
+        boolean keep = resumed && (prefs.getBoolean(Prefs.KEEP_SCREEN_ON, true)
+                || prefs.getBoolean(Prefs.LOCKED, false));
         if (keep) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } else {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    private void requestLockTask() {
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            if (am != null) {
+                int state = am.getLockTaskModeState();
+                if (state == ActivityManager.LOCK_TASK_MODE_LOCKED
+                        || state == ActivityManager.LOCK_TASK_MODE_PINNED) return;
+            }
+            awaitingLockTaskConfirm = true;
+            uiHandler.postDelayed(() -> awaitingLockTaskConfirm = false, 1500L);
+            startLockTask();
+            Log.i("MainActivity", "startLockTask requested");
+        } catch (Exception e) {
+            awaitingLockTaskConfirm = false;
+            Log.w("MainActivity", "startLockTask failed: " + e);
+        }
+    }
+
+    private void stopLockTaskSafely() {
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            int state = am != null ? am.getLockTaskModeState() : ActivityManager.LOCK_TASK_MODE_NONE;
+            if (state == ActivityManager.LOCK_TASK_MODE_LOCKED
+                    || state == ActivityManager.LOCK_TASK_MODE_PINNED) {
+                stopLockTask();
+                Log.i("MainActivity", "stopLockTask");
+            }
+        } catch (Exception e) {
+            Log.w("MainActivity", "stopLockTask failed: " + e);
         }
     }
 
@@ -780,6 +826,54 @@ public class MainActivity extends AppCompatActivity
         mantraDesc.setPadding(0, Math.round(3 * d), 0, 0);
         box.addView(mantraDesc);
 
+        settingsMantraValue = new TextView(this);
+        settingsMantraValue.setText(getString(R.string.settings_mantra_custom, mantraDisplayText()));
+        settingsMantraValue.setTextSize(14);
+        settingsMantraValue.setTextColor(ContextCompat.getColor(this, R.color.accent));
+        settingsMantraValue.setPadding(0, Math.round(10 * d), 0, 0);
+        settingsMantraValue.setOnClickListener(v -> showMantraDialog());
+        box.addView(settingsMantraValue);
+
+        MaterialSwitch swHaptic = new MaterialSwitch(this);
+        swHaptic.setText(R.string.settings_haptic_phases);
+        swHaptic.setTextSize(15);
+        swHaptic.setTextColor(ContextCompat.getColor(this, R.color.text));
+        swHaptic.setChecked(prefs.getBoolean(Prefs.HAPTIC_PHASES, false));
+        LinearLayout.LayoutParams lpHaptic = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpHaptic.topMargin = Math.round(14 * d);
+        box.addView(swHaptic, lpHaptic);
+        swHaptic.setOnCheckedChangeListener((b, on) ->
+                prefs.edit().putBoolean(Prefs.HAPTIC_PHASES, on).apply());
+        TextView hapticDesc = new TextView(this);
+        hapticDesc.setText(R.string.settings_haptic_phases_desc);
+        hapticDesc.setTextSize(13);
+        hapticDesc.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        hapticDesc.setLineSpacing(0f, 1.12f);
+        hapticDesc.setPadding(0, Math.round(3 * d), 0, 0);
+        box.addView(hapticDesc);
+
+        MaterialSwitch swKeep = new MaterialSwitch(this);
+        swKeep.setText(R.string.settings_keep_screen_on);
+        swKeep.setTextSize(15);
+        swKeep.setTextColor(ContextCompat.getColor(this, R.color.text));
+        swKeep.setChecked(prefs.getBoolean(Prefs.KEEP_SCREEN_ON, true));
+        LinearLayout.LayoutParams lpKeep = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpKeep.topMargin = Math.round(14 * d);
+        box.addView(swKeep, lpKeep);
+        swKeep.setOnCheckedChangeListener((b, on) -> {
+            prefs.edit().putBoolean(Prefs.KEEP_SCREEN_ON, on).apply();
+            applyKeepScreenOn();
+        });
+        TextView keepDesc = new TextView(this);
+        keepDesc.setText(R.string.settings_keep_screen_on_desc);
+        keepDesc.setTextSize(13);
+        keepDesc.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        keepDesc.setLineSpacing(0f, 1.12f);
+        keepDesc.setPadding(0, Math.round(3 * d), 0, 0);
+        box.addView(keepDesc);
+
         MaterialSwitch swTicks = new MaterialSwitch(this);
         swTicks.setText(R.string.settings_phase_ticks);
         swTicks.setTextSize(15);
@@ -904,6 +998,7 @@ public class MainActivity extends AppCompatActivity
             settingsDialog = null;
             settingsWarnNotif = null;
             settingsWarnExact = null;
+            settingsMantraValue = null;
         });
         settingsDialog = dlg;
         dlg.show();
@@ -1520,23 +1615,23 @@ public class MainActivity extends AppCompatActivity
         String text;
         double alpha;
         if (pos < inMs) {
-            text = getString(R.string.mantra_inhale);
+            text = mantraInhale;
             double fadeIn = smooth(Math.min(1.0, pos / 300.0));
             double fadeOut = holdMs > 0L ? 1.0
                     : smooth(Math.min(1.0, (inMs - pos) / 300.0));
             alpha = Math.min(fadeIn, fadeOut);
         } else if (pos < inMs + holdMs) {
-            text = getString(R.string.mantra_inhale);
+            text = mantraInhale;
             double hp = (pos - inMs) / (double) Math.max(1L, holdMs);
             alpha = 1.0 - smooth(Math.min(1.0, hp));
         } else if (pos < inMs + holdMs + outMs) {
-            text = getString(R.string.mantra_exhale);
+            text = mantraExhale;
             long outPos = pos - (inMs + holdMs);
             double fadeIn = smooth(Math.min(1.0, outPos / 350.0));
             double fadeOut = smooth(Math.min(1.0, (outMs - outPos) / 450.0));
             alpha = Math.min(fadeIn, fadeOut);
         } else {
-            text = getString(R.string.mantra_exhale);
+            text = mantraExhale;
             alpha = 0.0;
         }
         applyMantra(text, (float) alpha);
@@ -1555,7 +1650,93 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void setMantraStatic() {
-        applyMantra(getString(R.string.i_can_motto), 1f);
+        applyMantra(mantraStatic, 1f);
+    }
+
+    private void loadMantra() {
+        String def = getString(R.string.i_can_motto);
+        String raw = prefs.getString(Prefs.MANTRA_TEXT, "");
+        if (raw != null) raw = raw.trim().replaceAll("\\s+", " ");
+        if (raw == null || raw.isEmpty()) raw = def;
+        String[] parts = raw.split(" ");
+        if (parts.length == 0) parts = new String[]{def};
+        String first = parts[0];
+        String second = parts.length >= 2 ? parts[1] : parts[0];
+        mantraStatic = raw.toUpperCase(Locale.ROOT);
+        mantraInhale = first.toUpperCase(Locale.ROOT);
+        mantraExhale = second.toUpperCase(Locale.ROOT);
+    }
+
+    private String mantraDisplayText() {
+        String raw = prefs.getString(Prefs.MANTRA_TEXT, "");
+        if (raw != null) raw = raw.trim().replaceAll("\\s+", " ");
+        if (raw == null || raw.isEmpty()) raw = getString(R.string.i_can_motto);
+        return raw;
+    }
+
+    private void updateMantraSettingLabel() {
+        if (settingsMantraValue != null) {
+            settingsMantraValue.setText(getString(R.string.settings_mantra_custom, mantraDisplayText()));
+        }
+    }
+
+    private void showMantraDialog() {
+        float d = getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Math.round(24 * d), Math.round(8 * d), Math.round(24 * d), Math.round(4 * d));
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setTextSize(16);
+        input.setTextColor(ContextCompat.getColor(this, R.color.text));
+        input.setHintTextColor(ContextCompat.getColor(this, R.color.muted));
+        input.setHint(R.string.mantra_hint);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
+        input.setText(mantraDisplayText());
+        input.setSelection(input.getText().length());
+        box.addView(input);
+        TextView hint = new TextView(this);
+        hint.setText(R.string.mantra_hint_long);
+        hint.setTextSize(12);
+        hint.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        hint.setLineSpacing(0f, 1.12f);
+        hint.setPadding(0, Math.round(6 * d), 0, 0);
+        box.addView(hint);
+        AlertDialog dlg = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.mantra_dialog_title)
+                .setView(box)
+                .setPositiveButton(R.string.mantra_save, null)
+                .setNeutralButton(R.string.reset_defaults, null)
+                .setNegativeButton(R.string.mantra_cancel, null)
+                .create();
+        dlg.setOnShowListener(x -> {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String raw = input.getText().toString().trim().replaceAll("\\s+", " ");
+                String[] words = raw.isEmpty() ? new String[0] : raw.split(" ");
+                if (words.length < 1 || words.length > 2) {
+                    Toast.makeText(this, R.string.mantra_error_words, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String def = getString(R.string.i_can_motto);
+                if (raw.equalsIgnoreCase(def)) {
+                    prefs.edit().remove(Prefs.MANTRA_TEXT).apply();
+                } else {
+                    prefs.edit().putString(Prefs.MANTRA_TEXT, raw).apply();
+                }
+                refreshUi();
+                updateMantraSettingLabel();
+                dlg.dismiss();
+            });
+            dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                prefs.edit().remove(Prefs.MANTRA_TEXT).apply();
+                refreshUi();
+                updateMantraSettingLabel();
+                Toast.makeText(this, R.string.mantra_reset_done, Toast.LENGTH_SHORT).show();
+                dlg.dismiss();
+            });
+        });
+        dlg.show();
     }
 
     private static double smooth(double u) {
@@ -1628,6 +1809,7 @@ public class MainActivity extends AppCompatActivity
     protected void onResume() {
         super.onResume();
         resumed = true;
+        awaitingLockTaskConfirm = false;
         prefs.registerOnSharedPreferenceChangeListener(this);
         BreathService.sync(this);
         SmokeReminders.scheduleNext(this);
@@ -1664,12 +1846,19 @@ public class MainActivity extends AppCompatActivity
         uiHandler.removeCallbacks(uiTicker);
         uiHandler.removeCallbacks(mantraTickRunnable);
         mantraTicking = false;
-        if (quietShown) {
+        if (quietShown && !awaitingLockTaskConfirm) {
             quietShown = false;
             quietOverlay.animate().cancel();
             quietOverlay.setVisibility(View.GONE);
         }
         prefs.unregisterOnSharedPreferenceChangeListener(this);
+    }
+
+    @Override
+    protected void onDestroy() {
+        uiHandler.removeCallbacksAndMessages(null);
+        stopLockTaskSafely();
+        super.onDestroy();
     }
 
     @Override
