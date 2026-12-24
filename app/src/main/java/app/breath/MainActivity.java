@@ -66,6 +66,8 @@ import java.util.Locale;
 public class MainActivity extends AppCompatActivity
         implements SharedPreferences.OnSharedPreferenceChangeListener {
 
+    private static final String STATE_QUIET_SHOWN = "quiet_shown";
+
     private SharedPreferences prefs;
     private BreathView breathView;
     private BreathAuraView auraView;
@@ -85,6 +87,7 @@ public class MainActivity extends AppCompatActivity
     private CigaretteView quietCigaretteView;
     private ImageButton btnQuietLock;
     private boolean quietShown = false;
+    private boolean restoreQuietOnResume = false;
     private String mantraStatic = "Я МОГУ";
     private String mantraInhale = "Я";
     private String mantraExhale = "МОГУ";
@@ -196,6 +199,8 @@ public class MainActivity extends AppCompatActivity
         setContentView(R.layout.activity_main);
 
         prefs = Prefs.get(this);
+        restoreQuietOnResume = savedInstanceState != null
+                && savedInstanceState.getBoolean(STATE_QUIET_SHOWN, false);
         loadMantra();
         breathView = findViewById(R.id.breathView);
         auraView = findViewById(R.id.auraView);
@@ -662,24 +667,19 @@ public class MainActivity extends AppCompatActivity
 
     private void reconcileLockState() {
         boolean active = isLockTaskActive();
-        if (lockRequestPending) {
-            if (active) {
-                lockRequestPending = false;
-                uiHandler.removeCallbacks(lockPendingTimeoutRunnable);
-                if (!prefs.getBoolean(Prefs.LOCKED, false)) {
-                    prefs.edit().putBoolean(Prefs.LOCKED, true).apply();
-                    applyLock();
-                }
-            }
-            return;
+        if (lockRequestPending && active) {
+            lockRequestPending = false;
+            uiHandler.removeCallbacks(lockPendingTimeoutRunnable);
         }
         boolean locked = prefs.getBoolean(Prefs.LOCKED, false);
-        if (locked && !active) {
+        LockStatePolicy.Action action = LockStatePolicy.decide(
+                locked, active, lockRequestPending,
+                SystemClock.elapsedRealtime(), stopLockGuardUntil);
+        if (action == LockStatePolicy.Action.CLEAR_LOCK) {
             prefs.edit().putBoolean(Prefs.LOCKED, false).apply();
             applyLock();
             Log.i("MainActivity", "lock state cleared: app is not pinned in system");
-        } else if (!locked && active
-                && SystemClock.elapsedRealtime() >= stopLockGuardUntil) {
+        } else if (action == LockStatePolicy.Action.RESTORE_LOCK) {
             prefs.edit().putBoolean(Prefs.LOCKED, true).apply();
             applyLock();
             Log.i("MainActivity", "lock state restored: app is pinned in system");
@@ -1920,6 +1920,10 @@ public class MainActivity extends AppCompatActivity
         SmokeReminders.scheduleNext(this);
         if (!lockRequestPending) reconcileLockState();
         refreshUi();
+        if (restoreQuietOnResume) {
+            restoreQuietOnResume = false;
+            if (isActiveBreath() && !quietShown) enterQuietMode();
+        }
         applyKeepScreenOn();
         updateSettingsWarnings();
         maybeAskExactAlarm();
@@ -1965,6 +1969,12 @@ public class MainActivity extends AppCompatActivity
                 .setNegativeButton(R.string.later, null)
                 .setOnDismissListener(d -> askingExact = false)
                 .show();
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_QUIET_SHOWN, quietShown);
     }
 
     @Override
