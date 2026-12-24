@@ -23,6 +23,8 @@ public class BreathView extends View {
     private static final double SCALE_EMPTY = 0.55;
     private static final double SCALE_FULL = 1.0;
 
+    private static final int MALA_DOTS = 12;
+
     private boolean breathing = false;
     private long startedAt = 0L;
     private int inSec = 4;
@@ -30,12 +32,14 @@ public class BreathView extends View {
     private int outSec = 6;
     private int gapSec = 0;
     private int bottomReserve = 0;
+    private boolean malaEnabled = false;
 
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint smokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint organFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint organLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint malaPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path leftLungPath = new Path();
     private final Path rightLungPath = new Path();
     private final Path veinPath = new Path();
@@ -64,6 +68,14 @@ public class BreathView extends View {
         organLinePaint.setStyle(Paint.Style.STROKE);
         organLinePaint.setStrokeCap(Paint.Cap.ROUND);
         organLinePaint.setStrokeJoin(Paint.Join.ROUND);
+        malaPaint.setStyle(Paint.Style.FILL);
+    }
+
+    /** 12 mala dots around the ring (quiet screen of Free mode). */
+    public void setMalaEnabled(boolean enabled) {
+        if (malaEnabled == enabled) return;
+        malaEnabled = enabled;
+        invalidate();
     }
 
     /** Height below this view taken by other elements (e.g. the cigarette bar). */
@@ -122,9 +134,12 @@ public class BreathView extends View {
         double scale = 0.42;
         double phasePos = -1.0;
         boolean active = breathing && startedAt > 0;
+        long elapsedMs = 0L;
+        long cycleMs = Math.max(1, inSec + holdSec + outSec + gapSec) * 1000L;
         if (active) {
             int cycle = Math.max(1, inSec + holdSec + outSec + gapSec);
-            phasePos = ((SystemClock.elapsedRealtime() - startedAt) / 1000.0) % cycle;
+            elapsedMs = Math.max(0L, SystemClock.elapsedRealtime() - startedAt);
+            phasePos = (elapsedMs / 1000.0) % cycle;
             double inhaleEnd = Math.max(0.01, inSec);
             double holdEnd = inhaleEnd + holdSec;
             double exhaleEnd = holdEnd + outSec;
@@ -182,6 +197,10 @@ public class BreathView extends View {
         }
         canvas.drawCircle(cx, cy, glowR, fillPaint);
 
+        if (malaEnabled) {
+            drawMalaDots(canvas, cx, cy, rmax, color, active, elapsedMs, cycleMs);
+        }
+
         drawLungs(canvas, cx, cy, r, color, fill, active);
 
         linePaint.setStrokeWidth(1.3f * density);
@@ -206,7 +225,7 @@ public class BreathView extends View {
         canvas.drawCircle(cx, cy, rmax * 1.13f, linePaint);
         linePaint.setColor(withAlpha(color, active ? 14 : 6));
         canvas.drawCircle(cx, cy, rmax * 1.25f, linePaint);
-        if (!active) return;
+        if (!active || malaEnabled) return;
         float rot = (float) ((SystemClock.elapsedRealtime() % 180000L) / 180000.0 * Math.PI * 2.0);
         linePaint.setStrokeWidth(1.1f * density);
         linePaint.setColor(withAlpha(color, 46));
@@ -214,6 +233,53 @@ public class BreathView extends View {
         for (int i = 0; i < 6; i++) {
             float start = (float) Math.toDegrees(rot) + i * 60f;
             canvas.drawArc(cx - rr, cy - rr, cx + rr, cy + rr, start, 22f, false, linePaint);
+        }
+    }
+
+    /** 12 little mala dots around the ring: one lights per completed cycle. */
+    private void drawMalaDots(Canvas canvas, float cx, float cy, float rmax, int color,
+                              boolean active, long elapsedMs, long cycleMs) {
+        int lit = 0;
+        float roundFade = 1f;
+        long cyclePos = 0L;
+        if (active && cycleMs > 0L) {
+            long done = elapsedMs / cycleMs;
+            cyclePos = elapsedMs % cycleMs;
+            int rem = (int) (done % MALA_DOTS);
+            if (rem == 0 && done > 0L) {
+                lit = MALA_DOTS;
+                roundFade = 1f - (float) smooth(Math.min(1.0, cyclePos / 1500.0));
+            } else {
+                lit = rem;
+            }
+        }
+        float rad = rmax * 1.19f;
+        float dotR = 2.2f * density;
+        for (int i = 0; i < MALA_DOTS; i++) {
+            double ang = -Math.PI / 2.0 + i * (2.0 * Math.PI / MALA_DOTS);
+            float x = cx + (float) Math.cos(ang) * rad;
+            float y = cy + (float) Math.sin(ang) * rad;
+            if (i < lit) {
+                boolean recent = active && lit < MALA_DOTS && i == lit - 1 && cyclePos < 800L;
+                float boost = recent
+                        ? (float) (1.0 - smooth(cyclePos / 800.0)) : 0f;
+                float alpha = (active ? 195f : 70f) * roundFade;
+                if (recent) {
+                    float glowR = dotR * (2.6f + 2.6f * boost);
+                    malaPaint.setShader(new RadialGradient(x, y, Math.max(1f, glowR),
+                            new int[]{withAlpha(color, (int) (78f * roundFade * (0.5f + 0.5f * boost))),
+                                    withAlpha(color, 0)},
+                            new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+                    canvas.drawCircle(x, y, glowR, malaPaint);
+                    malaPaint.setShader(null);
+                    alpha = Math.min(235f, alpha + 35f * boost);
+                }
+                malaPaint.setColor(withAlpha(color, Math.round(alpha)));
+                canvas.drawCircle(x, y, dotR * (1f + 0.2f * boost), malaPaint);
+            } else {
+                malaPaint.setColor(withAlpha(color, active ? 34 : 24));
+                canvas.drawCircle(x, y, dotR * 0.82f, malaPaint);
+            }
         }
     }
 

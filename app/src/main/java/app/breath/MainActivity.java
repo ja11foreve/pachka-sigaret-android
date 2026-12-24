@@ -1528,6 +1528,7 @@ public class MainActivity extends AppCompatActivity
         long started = activeBreath ? prefs.getLong(Prefs.BREATH_STARTED, 0L) : 0L;
         breathView.setTimeline(activeBreath, started, rhythm[0], rhythm[1], rhythm[2], rhythm[3]);
         quietBreathView.setTimeline(activeBreath, started, rhythm[0], rhythm[1], rhythm[2], rhythm[3]);
+        quietBreathView.setMalaEnabled(mode != BreathService.MODE_SMOKE);
         auraView.setTimeline(activeBreath, started, rhythm[0], rhythm[1], rhythm[2], rhythm[3]);
         quietAuraView.setTimeline(activeBreath, started, rhythm[0], rhythm[1], rhythm[2], rhythm[3]);
         quietPhase.setText(tvStatus.getText());
