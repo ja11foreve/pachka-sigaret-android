@@ -25,6 +25,13 @@
     <string name="close">Закрыть</string>
     <string name="settings_title">Настройки</string>
     <string name="reminders_title">Напоминания о перекуре</string>
+    <string name="settings_meditation_title">Медитация</string>
+    <string name="settings_mantra">Живая мантра «Я — МОГУ»</string>
+    <string name="settings_mantra_desc">На вдохе — «Я», на выдохе — «МОГУ»; в покое снова «Я МОГУ».</string>
+    <string name="settings_quiet_screen">Тихий экран</string>
+    <string name="settings_quiet_screen_desc">Во время дыхания прячет кнопки и оставляет круг, фазу и мантию. Коснитесь экрана, чтобы вернуть интерфейс.</string>
+    <string name="settings_session_bell">Колокол начала и конца</string>
+    <string name="settings_session_bell_desc">Мягкий удар поющей чаши, когда дыхание начинается и когда останавливается.</string>
     <string name="settings_phase_ticks">Тихие подсказки фаз</string>
     <string name="settings_phase_ticks_desc">Мягкие ноты на вдохе и выдохе помогают сосредоточиться и поддерживать медитацию; работают в «Свободном» и «Курильщике». Не обязательно.</string>
     <string name="settings_tick_style_title">Звук подсказок</string>
@@ -45,6 +52,8 @@
     <string name="no_app_for_link">Нет приложения, чтобы открыть ссылку</string>
     <string name="settings_about">О приложении</string>
     <string name="i_can_motto">Я МОГУ</string>
+    <string name="mantra_inhale">Я</string>
+    <string name="mantra_exhale">МОГУ</string>
     <string name="cigarette_filter">фильтр</string>
     <string name="sound_desc_surf">Океанская волна на вдохе и выдохе; на задержке — гонг и поющая чаша. Реальная запись.</string>
     <string name="sound_desc_synth">Сгенерировано в коде: шум-волна и тона; на задержке — свой синтезированный аккорд (колокольчик C4+G4+C5), без записей.</string>

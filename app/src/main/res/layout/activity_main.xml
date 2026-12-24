@@ -490,4 +490,49 @@
         android:scaleType="centerInside"
         android:src="@drawable/ic_lock_open"
         android:tint="@color/muted" />
+
+    <FrameLayout
+        android:id="@+id/quietOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <app.breath.BreathView
+            android:id="@+id/quietBreathView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginTop="72dp"
+            android:layout_marginBottom="168dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingBottom="96dp">
+
+            <TextView
+                android:id="@+id/quietMantra"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.24"
+                android:text="@string/i_can_motto"
+                android:textColor="@color/accent"
+                android:textSize="20sp" />
+
+            <TextView
+                android:id="@+id/quietPhase"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:fontFamily="sans-serif"
+                android:textColor="@color/muted_light"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </FrameLayout>
 </FrameLayout>
