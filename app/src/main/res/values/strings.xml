@@ -44,6 +44,8 @@
     <string name="app_source_url" translatable="false">https://github.com/ja11foreve/pachka-sigaret-android</string>
     <string name="no_app_for_link">Нет приложения, чтобы открыть ссылку</string>
     <string name="settings_about">О приложении</string>
+    <string name="no_smoke_motto">Я НЕ ХОЧУ КУРИТЬ</string>
+    <string name="sound_styles_desc">Прибой — океан, Лес — ветер в деревьях: реальные записи; на задержке у обоих гонг и поющая чаша. Синтез — сгенерирован в коде: шум и тона.</string>
     <string name="about_version">Версия %1$s (сборка %2$d)</string>
     <string name="about_why_title">Зачем</string>
     <string name="about_why_text">Приложение помогает делать дыхательные паузы и держать перерывы между перекурами. Автор использует его, чтобы сбить тягу к сигаретам: пауза и переключение внимания иногда помогают, но это не лечение зависимости и не медицинская услуга — доказательств эффективности нет. Не медицинское изделие; при проблемах со здоровьем обратитесь к врачу.</string>

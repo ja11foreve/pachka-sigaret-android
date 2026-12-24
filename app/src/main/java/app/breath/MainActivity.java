@@ -680,6 +680,14 @@ public class MainActivity extends AppCompatActivity
         });
         box.addView(group);
 
+        TextView soundDesc = new TextView(this);
+        soundDesc.setText(R.string.sound_styles_desc);
+        soundDesc.setTextSize(13);
+        soundDesc.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        soundDesc.setLineSpacing(0f, 1.12f);
+        soundDesc.setPadding(0, Math.round(6 * d), 0, 0);
+        box.addView(soundDesc);
+
         MaterialSwitch swTicks = new MaterialSwitch(this);
         swTicks.setText(R.string.settings_phase_ticks);
         swTicks.setTextSize(15);

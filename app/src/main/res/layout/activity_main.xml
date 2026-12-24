@@ -36,6 +36,17 @@
             android:textColor="@color/text"
             android:textSize="32sp" />
 
+        <TextView
+            android:id="@+id/tvNoSmoke"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.14"
+            android:text="@string/no_smoke_motto"
+            android:textColor="@color/accent"
+            android:textSize="12sp" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

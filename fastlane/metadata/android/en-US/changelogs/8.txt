@@ -1,0 +1,1 @@
+The main screen now shows "Я НЕ ХОЧУ КУРИТЬ" (visible in every mode). Under the breathing sound selector there is a note explaining Surf, Synth and Forest.
