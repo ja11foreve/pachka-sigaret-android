@@ -25,13 +25,10 @@
     <string name="close">Закрыть</string>
     <string name="settings_title">Настройки</string>
     <string name="reminders_title">Напоминания о перекуре</string>
-    <string name="settings_meditation_title">Медитация</string>
     <string name="settings_mantra">Живая мантра «Я — МОГУ»</string>
-    <string name="settings_mantra_desc">На вдохе — «Я», на выдохе — «МОГУ»; в покое снова «Я МОГУ».</string>
-    <string name="settings_quiet_screen">Тихий экран</string>
-    <string name="settings_quiet_screen_desc">Во время дыхания прячет кнопки и оставляет круг, фазу и мантию. Коснитесь экрана, чтобы вернуть интерфейс.</string>
-    <string name="settings_session_bell">Колокол начала и конца</string>
-    <string name="settings_session_bell_desc">Мягкий удар поющей чаши, когда дыхание начинается и когда останавливается.</string>
+    <string name="settings_mantra_desc">На вдохе — «Я», на выдохе — «МОГУ»; на задержке и паузе гаснет, в покое снова «Я МОГУ».</string>
+    <string name="quiet_screen_title">Тихий экран</string>
+    <string name="quiet_screen_need_breath">Сначала включите дыхание</string>
     <string name="settings_phase_ticks">Тихие подсказки фаз</string>
     <string name="settings_phase_ticks_desc">Мягкие ноты на вдохе и выдохе помогают сосредоточиться и поддерживать медитацию; работают в «Свободном» и «Курильщике». Не обязательно.</string>
     <string name="settings_tick_style_title">Звук подсказок</string>

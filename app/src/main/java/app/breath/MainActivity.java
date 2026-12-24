@@ -18,7 +18,6 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -69,15 +68,13 @@ public class MainActivity extends AppCompatActivity
     private TextView tvCountdown;
     private TextView tvTracks;
     private TextView tvNoSmoke;
+    private boolean mantraTicking = false;
+    private ImageButton btnQuiet;
     private FrameLayout quietOverlay;
     private BreathView quietBreathView;
     private TextView quietMantra;
     private TextView quietPhase;
     private boolean quietShown = false;
-    private boolean quietSuppressed = false;
-    private boolean quietTimerArmed = false;
-    private boolean mantraTicking = false;
-    private static final long QUIET_DELAY_MS = 4000L;
     private MaterialButton btnBreath;
     private MaterialButton btnExtra;
     private MaterialButton btnMusic;
@@ -128,14 +125,6 @@ public class MainActivity extends AppCompatActivity
         }
     };
 
-    private final Runnable quietEnterRunnable = new Runnable() {
-        @Override
-        public void run() {
-            quietTimerArmed = false;
-            enterQuietMode();
-        }
-    };
-
     private final Runnable mantraTickRunnable = new Runnable() {
         @Override
         public void run() {
@@ -180,11 +169,19 @@ public class MainActivity extends AppCompatActivity
         tvCountdown = findViewById(R.id.tvCountdown);
         tvTracks = findViewById(R.id.tvTracks);
         tvNoSmoke = findViewById(R.id.tvNoSmoke);
+        btnQuiet = findViewById(R.id.btnQuiet);
         quietOverlay = findViewById(R.id.quietOverlay);
         quietBreathView = findViewById(R.id.quietBreathView);
         quietMantra = findViewById(R.id.quietMantra);
         quietPhase = findViewById(R.id.quietPhase);
-        quietOverlay.setOnClickListener(v -> exitQuietMode(true));
+        btnQuiet.setOnClickListener(v -> {
+            if (isActiveBreath()) {
+                enterQuietMode();
+            } else {
+                Toast.makeText(this, R.string.quiet_screen_need_breath, Toast.LENGTH_SHORT).show();
+            }
+        });
+        quietOverlay.setOnClickListener(v -> exitQuietMode());
         btnBreath = findViewById(R.id.btnBreath);
         btnExtra = findViewById(R.id.btnExtra);
         btnMusic = findViewById(R.id.btnMusic);
@@ -736,13 +733,6 @@ public class MainActivity extends AppCompatActivity
         box.addView(group);
         box.addView(soundDesc);
 
-        TextView medLabel = new TextView(this);
-        medLabel.setText(R.string.settings_meditation_title);
-        medLabel.setTextSize(14);
-        medLabel.setTextColor(ContextCompat.getColor(this, R.color.muted));
-        medLabel.setPadding(0, Math.round(16 * d), 0, 0);
-        box.addView(medLabel);
-
         MaterialSwitch swMantra = new MaterialSwitch(this);
         swMantra.setText(R.string.settings_mantra);
         swMantra.setTextSize(15);
@@ -750,42 +740,19 @@ public class MainActivity extends AppCompatActivity
         swMantra.setChecked(prefs.getBoolean(Prefs.MANTRA_ON, true));
         LinearLayout.LayoutParams lpMantra = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpMantra.topMargin = Math.round(8 * d);
+        lpMantra.topMargin = Math.round(16 * d);
         box.addView(swMantra, lpMantra);
         swMantra.setOnCheckedChangeListener((b, on) -> {
             prefs.edit().putBoolean(Prefs.MANTRA_ON, on).apply();
             refreshUi();
         });
-        box.addView(makeSettingsHint(R.string.settings_mantra_desc, d));
-
-        MaterialSwitch swQuiet = new MaterialSwitch(this);
-        swQuiet.setText(R.string.settings_quiet_screen);
-        swQuiet.setTextSize(15);
-        swQuiet.setTextColor(ContextCompat.getColor(this, R.color.text));
-        swQuiet.setChecked(prefs.getBoolean(Prefs.QUIET_SCREEN_ON, true));
-        LinearLayout.LayoutParams lpQuiet = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpQuiet.topMargin = Math.round(12 * d);
-        box.addView(swQuiet, lpQuiet);
-        swQuiet.setOnCheckedChangeListener((b, on) -> {
-            prefs.edit().putBoolean(Prefs.QUIET_SCREEN_ON, on).apply();
-            if (!on) exitQuietMode(false);
-            refreshUi();
-        });
-        box.addView(makeSettingsHint(R.string.settings_quiet_screen_desc, d));
-
-        MaterialSwitch swBell = new MaterialSwitch(this);
-        swBell.setText(R.string.settings_session_bell);
-        swBell.setTextSize(15);
-        swBell.setTextColor(ContextCompat.getColor(this, R.color.text));
-        swBell.setChecked(prefs.getBoolean(Prefs.SESSION_BELL_ON, true));
-        LinearLayout.LayoutParams lpBell = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpBell.topMargin = Math.round(12 * d);
-        box.addView(swBell, lpBell);
-        swBell.setOnCheckedChangeListener((b, on) ->
-                prefs.edit().putBoolean(Prefs.SESSION_BELL_ON, on).apply());
-        box.addView(makeSettingsHint(R.string.settings_session_bell_desc, d));
+        TextView mantraDesc = new TextView(this);
+        mantraDesc.setText(R.string.settings_mantra_desc);
+        mantraDesc.setTextSize(13);
+        mantraDesc.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        mantraDesc.setLineSpacing(0f, 1.12f);
+        mantraDesc.setPadding(0, Math.round(3 * d), 0, 0);
+        box.addView(mantraDesc);
 
         MaterialSwitch swTicks = new MaterialSwitch(this);
         swTicks.setText(R.string.settings_phase_ticks);
@@ -916,16 +883,6 @@ public class MainActivity extends AppCompatActivity
         dlg.show();
         updateSettingsWarnings();
         refreshUi();
-    }
-
-    private TextView makeSettingsHint(int textRes, float d) {
-        TextView tv = new TextView(this);
-        tv.setText(textRes);
-        tv.setTextSize(13);
-        tv.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
-        tv.setLineSpacing(0f, 1.12f);
-        tv.setPadding(0, Math.round(3 * d), 0, 0);
-        return tv;
     }
 
     private TextView makeSettingsWarning(int textRes, View.OnClickListener click) {
@@ -1447,8 +1404,40 @@ public class MainActivity extends AppCompatActivity
         breathView.setTimeline(activeBreath, started, rhythm[0], rhythm[1], rhythm[2], rhythm[3]);
         quietBreathView.setTimeline(activeBreath, started, rhythm[0], rhythm[1], rhythm[2], rhythm[3]);
         quietPhase.setText(tvStatus.getText());
-        updateQuietState(activeBreath);
+        if (quietShown && !activeBreath) exitQuietMode();
         syncMantra(activeBreath);
+    }
+
+    private void enterQuietMode() {
+        if (quietShown || !isActiveBreath()) return;
+        quietShown = true;
+        int[] rhythm = Rhythms.activeRhythm(prefs);
+        long started = prefs.getLong(Prefs.BREATH_STARTED, 0L);
+        quietBreathView.setTimeline(true, started, rhythm[0], rhythm[1], rhythm[2], rhythm[3]);
+        quietPhase.setText(tvStatus.getText());
+        quietOverlay.animate().cancel();
+        quietOverlay.setVisibility(View.VISIBLE);
+        quietOverlay.setAlpha(0f);
+        quietOverlay.animate().alpha(1f).setDuration(450).start();
+        updateMantra();
+    }
+
+    private void exitQuietMode() {
+        if (!quietShown) return;
+        quietShown = false;
+        quietOverlay.animate().cancel();
+        quietOverlay.animate().alpha(0f).setDuration(300).withEndAction(() -> {
+            if (!quietShown) quietOverlay.setVisibility(View.GONE);
+        }).start();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (quietShown) {
+            exitQuietMode();
+            return;
+        }
+        super.onBackPressed();
     }
 
     private boolean isActiveBreath() {
@@ -1459,67 +1448,6 @@ public class MainActivity extends AppCompatActivity
                     == BreathService.SMOKE_RUNNING;
         }
         return breathOn;
-    }
-
-    private void armQuietTimer() {
-        if (!resumed || quietShown || quietSuppressed) return;
-        if (!prefs.getBoolean(Prefs.QUIET_SCREEN_ON, true)) return;
-        if (prefs.getBoolean(Prefs.LOCKED, false)) return;
-        if (settingsDialog != null && settingsDialog.isShowing()) return;
-        if (!isActiveBreath()) return;
-        uiHandler.removeCallbacks(quietEnterRunnable);
-        quietTimerArmed = true;
-        uiHandler.postDelayed(quietEnterRunnable, QUIET_DELAY_MS);
-    }
-
-    private void updateQuietState(boolean activeBreath) {
-        boolean enabled = prefs.getBoolean(Prefs.QUIET_SCREEN_ON, true);
-        if (!activeBreath) quietSuppressed = false;
-        boolean dialogOpen = settingsDialog != null && settingsDialog.isShowing();
-        boolean allow = activeBreath && resumed && enabled && !quietSuppressed
-                && !dialogOpen && !prefs.getBoolean(Prefs.LOCKED, false);
-        if (allow && !quietShown) {
-            if (!quietTimerArmed) armQuietTimer();
-        } else if (!allow) {
-            quietTimerArmed = false;
-            uiHandler.removeCallbacks(quietEnterRunnable);
-        }
-        if (quietShown && (!activeBreath || !enabled || !resumed)) {
-            exitQuietMode(false);
-        }
-    }
-
-    private void enterQuietMode() {
-        if (quietShown || quietSuppressed || !resumed) return;
-        if (!prefs.getBoolean(Prefs.QUIET_SCREEN_ON, true)) return;
-        if (prefs.getBoolean(Prefs.LOCKED, false)) return;
-        if (settingsDialog != null && settingsDialog.isShowing()) return;
-        if (!isActiveBreath()) return;
-        quietShown = true;
-        quietTimerArmed = false;
-        uiHandler.removeCallbacks(quietEnterRunnable);
-        int[] rhythm = Rhythms.activeRhythm(prefs);
-        long started = prefs.getLong(Prefs.BREATH_STARTED, 0L);
-        quietBreathView.setTimeline(true, started, rhythm[0], rhythm[1], rhythm[2], rhythm[3]);
-        quietPhase.setText(tvStatus.getText());
-        quietOverlay.animate().cancel();
-        quietOverlay.setVisibility(View.VISIBLE);
-        quietOverlay.setAlpha(0f);
-        quietOverlay.animate().alpha(1f).setDuration(700).start();
-        updateMantra();
-    }
-
-    private void exitQuietMode(boolean byUser) {
-        boolean wasShown = quietShown;
-        quietShown = false;
-        quietTimerArmed = false;
-        uiHandler.removeCallbacks(quietEnterRunnable);
-        if (byUser) quietSuppressed = true;
-        if (!wasShown) return;
-        quietOverlay.animate().cancel();
-        quietOverlay.animate().alpha(0f).setDuration(350).withEndAction(() -> {
-            if (!quietShown) quietOverlay.setVisibility(View.GONE);
-        }).start();
     }
 
     private void syncMantra(boolean activeBreath) {
@@ -1605,26 +1533,6 @@ public class MainActivity extends AppCompatActivity
         if (u <= 0.0) return 0.0;
         if (u >= 1.0) return 1.0;
         return u * u * (3.0 - 2.0 * u);
-    }
-
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && prefs != null && resumed
-                && !quietShown && isActiveBreath()
-                && prefs.getBoolean(Prefs.QUIET_SCREEN_ON, true) && !quietSuppressed
-                && !(settingsDialog != null && settingsDialog.isShowing())) {
-            armQuietTimer();
-        }
-        return super.dispatchTouchEvent(ev);
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (quietShown) {
-            exitQuietMode(true);
-            return;
-        }
-        super.onBackPressed();
     }
 
     private void updatePlayerUi() {
@@ -1725,18 +1633,14 @@ public class MainActivity extends AppCompatActivity
         resumed = false;
         applyKeepScreenOn();
         uiHandler.removeCallbacks(uiTicker);
-        uiHandler.removeCallbacks(quietEnterRunnable);
         uiHandler.removeCallbacks(mantraTickRunnable);
-        quietTimerArmed = false;
         mantraTicking = false;
-        if (quietShown) exitQuietMode(false);
+        if (quietShown) {
+            quietShown = false;
+            quietOverlay.animate().cancel();
+            quietOverlay.setVisibility(View.GONE);
+        }
         prefs.unregisterOnSharedPreferenceChangeListener(this);
-    }
-
-    @Override
-    protected void onDestroy() {
-        uiHandler.removeCallbacksAndMessages(null);
-        super.onDestroy();
     }
 
     @Override

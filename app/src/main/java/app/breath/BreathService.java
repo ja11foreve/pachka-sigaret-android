@@ -149,9 +149,6 @@ public class BreathService extends Service {
                 || Prefs.FREE_SESSION_CYCLES.equals(key)
                 || Prefs.PHASE_TICKS.equals(key)
                 || Prefs.PHASE_TICK_STYLE.equals(key)
-                || Prefs.MANTRA_ON.equals(key)
-                || Prefs.QUIET_SCREEN_ON.equals(key)
-                || Prefs.SESSION_BELL_ON.equals(key)
                 || Prefs.MUSIC_RECENT.equals(key);
     }
 
@@ -377,7 +374,6 @@ public class BreathService extends Service {
         boolean styleChanged = soundStyle != currentStyle;
         boolean rhythmChanged = inSec != currentIn || holdSec != currentHold
                 || outSec != currentOut || pauseSec != currentPause;
-        boolean restartingForChange = false;
         if (synth != null && (styleChanged || rhythmChanged)) {
             if ((rhythmChanged || styleChanged) && smokeMode == MODE_SMOKE
                     && prefs.getInt(Prefs.SMOKE_STATE, SMOKE_IDLE) == SMOKE_RUNNING) {
@@ -393,8 +389,7 @@ public class BreathService extends Service {
             if (styleChanged) {
                 Log.i(TAG, "sound style=" + soundStyle + " restart offsetMs=" + gapRestartOffsetMs);
             }
-            stopBreath(false);
-            restartingForChange = true;
+            stopBreath();
         }
 
         if (breathOn) {
@@ -433,14 +428,13 @@ public class BreathService extends Service {
                 currentPause = pauseSec;
                 synth = s;
                 s.start();
-                if (!restartingForChange) playSessionBell(false);
                 Log.i(TAG, "breath start rhythm=" + inSec + "-" + holdSec + "-" + outSec + "-" + pauseSec
                         + " engine=" + engineName);
             } else {
                 synth.setVolume(breathVol);
             }
         } else if (synth != null) {
-            stopBreath(true);
+            stopBreath();
             Log.i(TAG, "breath stop");
         }
 
@@ -1116,21 +1110,14 @@ public class BreathService extends Service {
         }
     }
 
-    private void stopBreath(boolean withBell) {
+    private void stopBreath() {
         main.removeCallbacks(phaseTickRunnable);
         main.removeCallbacks(startNoteRunnable);
         ++synthGen;
         if (synth != null) {
             synth.stop();
             synth = null;
-            if (withBell) playSessionBell(true);
         }
-    }
-
-    private void playSessionBell(boolean end) {
-        if (!prefs.getBoolean(Prefs.SESSION_BELL_ON, true)) return;
-        float vol = prefs.getFloat(Prefs.BREATH_VOL, Prefs.DEFAULT_BREATH_VOL);
-        SessionBell.play(getAssets(), vol, end);
     }
 
     private void clearState() {
@@ -1144,7 +1131,7 @@ public class BreathService extends Service {
     }
 
     private void stopAll() {
-        stopBreath(true);
+        stopBreath();
         releasePlayer();
         clearState();
         if (wakeLock != null && wakeLock.isHeld()) {
@@ -1165,7 +1152,7 @@ public class BreathService extends Service {
             phaseTicks = null;
         }
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener);
-        stopBreath(true);
+        stopBreath();
         releasePlayer();
         clearState();
         if (wakeLock != null && wakeLock.isHeld()) {

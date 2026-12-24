@@ -1,1 +1,1 @@
-Meditation: a living "Я — МОГУ" mantra on inhale and exhale, a quiet screen without buttons (tap to bring the UI back), and a soft bowl at the start and end of breathing. Every option can be switched off in Settings.
+Living mantra "Я — МОГУ": while breathing, "Я" softly appears on inhale and "МОГУ" on exhale, fading on hold and pause; at rest it shows "Я МОГУ" again. There is a switch in Settings. The quiet screen now opens with a button on the breathing screen; tap to bring the UI back.

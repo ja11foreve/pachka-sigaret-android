@@ -95,6 +95,20 @@
                 android:textSize="72sp"
                 android:visibility="gone" />
 
+            <ImageButton
+                android:id="@+id/btnQuiet"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="top|end"
+                android:layout_marginTop="2dp"
+                android:layout_marginEnd="2dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/quiet_screen_title"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_quiet"
+                android:tint="@color/muted" />
+
         </FrameLayout>
 
         <app.breath.CigaretteView
