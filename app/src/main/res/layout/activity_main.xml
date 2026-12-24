@@ -43,11 +43,12 @@
 
         <TextView
             android:id="@+id/tvNoSmoke"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:fontFamily="sans-serif-medium"
             android:letterSpacing="0.14"
+            android:maxLines="1"
             android:text="@string/i_can_motto"
             android:textColor="@color/accent"
             android:textSize="12sp" />
@@ -550,11 +551,13 @@
 
             <TextView
                 android:id="@+id/quietMantra"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
                 android:fontFamily="sans-serif-medium"
+                android:gravity="center_horizontal"
                 android:letterSpacing="0.24"
+                android:maxLines="1"
                 android:text="@string/i_can_motto"
                 android:textColor="@color/accent"
                 android:textSize="20sp" />

@@ -192,6 +192,10 @@ public class MainActivity extends AppCompatActivity
         quietBreathView = findViewById(R.id.quietBreathView);
         quietMantra = findViewById(R.id.quietMantra);
         quietPhase = findViewById(R.id.quietPhase);
+        tvNoSmoke.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1,
+                android.util.TypedValue.COMPLEX_UNIT_SP);
+        quietMantra.setAutoSizeTextTypeUniformWithConfiguration(11, 20, 1,
+                android.util.TypedValue.COMPLEX_UNIT_SP);
         quietCigaretteView = findViewById(R.id.quietCigaretteView);
         btnQuietLock = findViewById(R.id.btnQuietLock);
         btnQuietLock.setOnClickListener(v -> {
@@ -1660,11 +1664,26 @@ public class MainActivity extends AppCompatActivity
         if (raw == null || raw.isEmpty()) raw = def;
         String[] parts = raw.split(" ");
         if (parts.length == 0) parts = new String[]{def};
-        String first = parts[0];
-        String second = parts.length >= 2 ? parts[1] : parts[0];
+        StringBuilder inSb = new StringBuilder();
+        StringBuilder outSb = new StringBuilder();
+        if (parts.length == 1) {
+            inSb.append(parts[0]);
+            outSb.append(parts[0]);
+        } else {
+            int inCount = Math.max(1, parts.length / 2);
+            if (inCount >= parts.length) inCount = parts.length - 1;
+            for (int i = 0; i < parts.length; i++) {
+                if (i > 0) {
+                    if (i < inCount) inSb.append(' ');
+                    else outSb.append(' ');
+                }
+                if (i < inCount) inSb.append(parts[i]);
+                else outSb.append(parts[i]);
+            }
+        }
         mantraStatic = raw.toUpperCase(Locale.ROOT);
-        mantraInhale = first.toUpperCase(Locale.ROOT);
-        mantraExhale = second.toUpperCase(Locale.ROOT);
+        mantraInhale = inSb.toString().toUpperCase(Locale.ROOT);
+        mantraExhale = outSb.toString().toUpperCase(Locale.ROOT);
     }
 
     private String mantraDisplayText() {
@@ -1692,7 +1711,7 @@ public class MainActivity extends AppCompatActivity
         input.setHintTextColor(ContextCompat.getColor(this, R.color.muted));
         input.setHint(R.string.mantra_hint);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(28)});
         input.setText(mantraDisplayText());
         input.setSelection(input.getText().length());
         box.addView(input);
@@ -1714,7 +1733,7 @@ public class MainActivity extends AppCompatActivity
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 String raw = input.getText().toString().trim().replaceAll("\\s+", " ");
                 String[] words = raw.isEmpty() ? new String[0] : raw.split(" ");
-                if (words.length < 1 || words.length > 2) {
+                if (words.length < 1 || words.length > 4) {
                     Toast.makeText(this, R.string.mantra_error_words, Toast.LENGTH_SHORT).show();
                     return;
                 }
