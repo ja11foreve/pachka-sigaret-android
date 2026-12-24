@@ -254,7 +254,8 @@ public class BreathView extends View {
             }
         }
         float rad = rmax * 1.19f;
-        float dotR = 2.2f * density;
+        float litR = 3.4f * density;
+        float unlitR = 2.6f * density;
         for (int i = 0; i < MALA_DOTS; i++) {
             double ang = -Math.PI / 2.0 + i * (2.0 * Math.PI / MALA_DOTS);
             float x = cx + (float) Math.cos(ang) * rad;
@@ -265,7 +266,7 @@ public class BreathView extends View {
                         ? (float) (1.0 - smooth(cyclePos / 800.0)) : 0f;
                 float alpha = (active ? 195f : 70f) * roundFade;
                 if (recent) {
-                    float glowR = dotR * (2.6f + 2.6f * boost);
+                    float glowR = 8.6f * density * (0.8f + 0.25f * boost);
                     malaPaint.setShader(new RadialGradient(x, y, Math.max(1f, glowR),
                             new int[]{withAlpha(color, (int) (78f * roundFade * (0.5f + 0.5f * boost))),
                                     withAlpha(color, 0)},
@@ -275,10 +276,10 @@ public class BreathView extends View {
                     alpha = Math.min(235f, alpha + 35f * boost);
                 }
                 malaPaint.setColor(withAlpha(color, Math.round(alpha)));
-                canvas.drawCircle(x, y, dotR * (1f + 0.2f * boost), malaPaint);
+                canvas.drawCircle(x, y, litR * (1f + 0.12f * boost), malaPaint);
             } else {
-                malaPaint.setColor(withAlpha(color, active ? 34 : 24));
-                canvas.drawCircle(x, y, dotR * 0.82f, malaPaint);
+                malaPaint.setColor(withAlpha(color, active ? 46 : 28));
+                canvas.drawCircle(x, y, unlitR, malaPaint);
             }
         }
     }
