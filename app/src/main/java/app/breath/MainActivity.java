@@ -3,6 +3,7 @@ package app.breath;
 import android.Manifest;
 import android.app.ActivityManager;
 import android.app.AlarmManager;
+import android.app.KeyguardManager;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
@@ -10,6 +11,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
@@ -88,6 +90,8 @@ public class MainActivity extends AppCompatActivity
     private String mantraExhale = "МОГУ";
     private TextView settingsMantraValue;
     private boolean awaitingLockTaskConfirm = false;
+    private boolean lockRequestPending = false;
+    private long stopLockGuardUntil = 0L;
     private MaterialButton btnBreath;
     private MaterialButton btnExtra;
     private MaterialButton btnMusic;
@@ -134,6 +138,10 @@ public class MainActivity extends AppCompatActivity
             updateStatus();
             updatePlayerUi();
             updateMediaVolumeUi();
+            if (lockRequestPending || prefs.getBoolean(Prefs.LOCKED, false)
+                    || isLockTaskActive()) {
+                reconcileLockState();
+            }
             uiHandler.postDelayed(this, 400);
         }
     };
@@ -146,6 +154,21 @@ public class MainActivity extends AppCompatActivity
                 return;
             }
             uiHandler.postDelayed(this, 50);
+        }
+    };
+
+    private final Runnable lockSyncRunnable = new Runnable() {
+        @Override
+        public void run() {
+            reconcileLockState();
+        }
+    };
+
+    private final Runnable lockPendingTimeoutRunnable = new Runnable() {
+        @Override
+        public void run() {
+            lockRequestPending = false;
+            reconcileLockState();
         }
     };
 
@@ -198,12 +221,7 @@ public class MainActivity extends AppCompatActivity
                 android.util.TypedValue.COMPLEX_UNIT_SP);
         quietCigaretteView = findViewById(R.id.quietCigaretteView);
         btnQuietLock = findViewById(R.id.btnQuietLock);
-        btnQuietLock.setOnClickListener(v -> {
-            boolean now = !prefs.getBoolean(Prefs.LOCKED, false);
-            prefs.edit().putBoolean(Prefs.LOCKED, now).apply();
-            if (now) requestLockTask(); else stopLockTaskSafely();
-            applyLock();
-        });
+        btnQuietLock.setOnClickListener(v -> toggleLock());
         btnQuiet.setOnClickListener(v -> {
             if (isActiveBreath()) {
                 enterQuietMode();
@@ -264,12 +282,7 @@ public class MainActivity extends AppCompatActivity
             prefs.edit().putBoolean(Prefs.REPEAT_ONE, on).apply();
             refreshUi();
         });
-        btnLock.setOnClickListener(v -> {
-            boolean now = !prefs.getBoolean(Prefs.LOCKED, false);
-            prefs.edit().putBoolean(Prefs.LOCKED, now).apply();
-            if (now) requestLockTask(); else stopLockTaskSafely();
-            applyLock();
-        });
+        btnLock.setOnClickListener(v -> toggleLock());
         btnStop.setOnClickListener(v -> stopEverything());
         btnSettings.setOnClickListener(v -> showSettingsDialog());
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -601,9 +614,82 @@ public class MainActivity extends AppCompatActivity
         applyKeepScreenOn();
     }
 
+    private void toggleLock() {
+        if (prefs.getBoolean(Prefs.LOCKED, false)) {
+            requestUnlock();
+        } else {
+            lockSession();
+        }
+    }
+
+    private void lockSession() {
+        prefs.edit().putBoolean(Prefs.LOCKED, true).apply();
+        if (!requestLockTask()) {
+            prefs.edit().putBoolean(Prefs.LOCKED, false).apply();
+        }
+        applyLock();
+    }
+
+    private void requestUnlock() {
+        KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (isLockTaskActive() && km != null && km.isDeviceSecure()) {
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.unlock_lock_title)
+                    .setMessage(R.string.unlock_lock_message)
+                    .setPositiveButton(R.string.unlock_lock_confirm, (d, w) -> unlockSession())
+                    .setNegativeButton(R.string.unlock_lock_stay, null)
+                    .show();
+        } else {
+            unlockSession();
+        }
+    }
+
+    private void unlockSession() {
+        prefs.edit().putBoolean(Prefs.LOCKED, false).apply();
+        lockRequestPending = false;
+        stopLockGuardUntil = SystemClock.elapsedRealtime() + 2500L;
+        uiHandler.removeCallbacks(lockPendingTimeoutRunnable);
+        uiHandler.removeCallbacks(lockSyncRunnable);
+        stopLockTaskSafely();
+        applyLock();
+    }
+
+    private boolean isLockTaskActive() {
+        ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        int state = am != null ? am.getLockTaskModeState() : ActivityManager.LOCK_TASK_MODE_NONE;
+        return state == ActivityManager.LOCK_TASK_MODE_LOCKED
+                || state == ActivityManager.LOCK_TASK_MODE_PINNED;
+    }
+
+    private void reconcileLockState() {
+        boolean active = isLockTaskActive();
+        if (lockRequestPending) {
+            if (active) {
+                lockRequestPending = false;
+                uiHandler.removeCallbacks(lockPendingTimeoutRunnable);
+                if (!prefs.getBoolean(Prefs.LOCKED, false)) {
+                    prefs.edit().putBoolean(Prefs.LOCKED, true).apply();
+                    applyLock();
+                }
+            }
+            return;
+        }
+        boolean locked = prefs.getBoolean(Prefs.LOCKED, false);
+        if (locked && !active) {
+            prefs.edit().putBoolean(Prefs.LOCKED, false).apply();
+            applyLock();
+            Log.i("MainActivity", "lock state cleared: app is not pinned in system");
+        } else if (!locked && active
+                && SystemClock.elapsedRealtime() >= stopLockGuardUntil) {
+            prefs.edit().putBoolean(Prefs.LOCKED, true).apply();
+            applyLock();
+            Log.i("MainActivity", "lock state restored: app is pinned in system");
+        }
+    }
+
     private void applyKeepScreenOn() {
-        boolean keep = resumed && (prefs.getBoolean(Prefs.KEEP_SCREEN_ON, true)
-                || prefs.getBoolean(Prefs.LOCKED, false));
+        boolean keep = prefs.getBoolean(Prefs.KEEP_SCREEN_ON, true)
+                || prefs.getBoolean(Prefs.LOCKED, false);
         if (keep) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } else {
@@ -611,30 +697,34 @@ public class MainActivity extends AppCompatActivity
         }
     }
 
-    private void requestLockTask() {
+    private boolean requestLockTask() {
         try {
             ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
             if (am != null) {
                 int state = am.getLockTaskModeState();
                 if (state == ActivityManager.LOCK_TASK_MODE_LOCKED
-                        || state == ActivityManager.LOCK_TASK_MODE_PINNED) return;
+                        || state == ActivityManager.LOCK_TASK_MODE_PINNED) return true;
             }
+            lockRequestPending = true;
             awaitingLockTaskConfirm = true;
+            uiHandler.removeCallbacks(lockPendingTimeoutRunnable);
+            uiHandler.postDelayed(lockPendingTimeoutRunnable, 3000L);
             uiHandler.postDelayed(() -> awaitingLockTaskConfirm = false, 1500L);
             startLockTask();
             Log.i("MainActivity", "startLockTask requested");
+            return true;
         } catch (Exception e) {
             awaitingLockTaskConfirm = false;
+            lockRequestPending = false;
+            uiHandler.removeCallbacks(lockPendingTimeoutRunnable);
             Log.w("MainActivity", "startLockTask failed: " + e);
+            return false;
         }
     }
 
     private void stopLockTaskSafely() {
         try {
-            ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
-            int state = am != null ? am.getLockTaskModeState() : ActivityManager.LOCK_TASK_MODE_NONE;
-            if (state == ActivityManager.LOCK_TASK_MODE_LOCKED
-                    || state == ActivityManager.LOCK_TASK_MODE_PINNED) {
+            if (isLockTaskActive()) {
                 stopLockTask();
                 Log.i("MainActivity", "stopLockTask");
             }
@@ -1833,12 +1923,36 @@ public class MainActivity extends AppCompatActivity
         prefs.registerOnSharedPreferenceChangeListener(this);
         BreathService.sync(this);
         SmokeReminders.scheduleNext(this);
+        if (!lockRequestPending) reconcileLockState();
         refreshUi();
         applyKeepScreenOn();
         updateSettingsWarnings();
         maybeAskExactAlarm();
         uiHandler.removeCallbacks(uiTicker);
         uiHandler.post(uiTicker);
+    }
+
+    @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        applyKeepScreenOn();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        uiHandler.removeCallbacks(lockSyncRunnable);
+        if (hasFocus) {
+            uiHandler.postDelayed(lockSyncRunnable, lockRequestPending ? 800L : 400L);
+            applyKeepScreenOn();
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        refreshUi();
+        applyKeepScreenOn();
     }
 
     private void maybeAskExactAlarm() {
@@ -1877,7 +1991,6 @@ public class MainActivity extends AppCompatActivity
     @Override
     protected void onDestroy() {
         uiHandler.removeCallbacksAndMessages(null);
-        stopLockTaskSafely();
         super.onDestroy();
     }
 

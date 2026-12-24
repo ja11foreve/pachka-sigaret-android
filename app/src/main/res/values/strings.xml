@@ -16,6 +16,10 @@
     <string name="repeat_one">Повтор текущего трека</string>
     <string name="media_volume">Медиа</string>
     <string name="lock_toggle">Блокировка</string>
+    <string name="unlock_lock_title">Снять блокировку?</string>
+    <string name="unlock_lock_message">Android снимает закрепление экрана. На OPPO/ColorOS телефон может сразу заблокироваться и попросить пароль или отпечаток — это штатно. После разблокировки приложение останется открытым, но блокировка уже будет выключена.</string>
+    <string name="unlock_lock_confirm">Снять закрепление</string>
+    <string name="unlock_lock_stay">Остаться</string>
     <string name="stop_all">Выключить всё</string>
     <string name="settings_toggle">Настройки</string>
     <string name="sound_title">Звук дыхания</string>
