@@ -553,6 +553,7 @@ public class MainActivity extends AppCompatActivity
         int[] activeRhythm = Rhythms.activeRhythm(prefs);
 
         if (!smoke) {
+            breathView.setBottomReserve(0);
             cigaretteView.setVisibility(View.GONE);
             btnExtra.setVisibility(View.GONE);
             int gapRem = breathOn ? pauseRemaining(activeRhythm) : 0;
@@ -577,6 +578,9 @@ public class MainActivity extends AppCompatActivity
             done = 0;
         }
         cigaretteView.setVisibility(View.VISIBLE);
+        ViewGroup.MarginLayoutParams cigLp =
+                (ViewGroup.MarginLayoutParams) cigaretteView.getLayoutParams();
+        breathView.setBottomReserve(cigaretteView.getReservedHeight() + cigLp.bottomMargin);
         cigaretteView.setProgress(done / (float) maxCyc);
 
         if (state == BreathService.SMOKE_COUNTDOWN) {

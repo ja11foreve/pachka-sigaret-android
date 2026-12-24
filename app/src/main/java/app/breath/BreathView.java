@@ -28,6 +28,7 @@ public class BreathView extends View {
     private int holdSec = 4;
     private int outSec = 6;
     private int gapSec = 0;
+    private int bottomReserve = 0;
 
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -53,6 +54,14 @@ public class BreathView extends View {
         fillPaint.setStyle(Paint.Style.FILL);
         linePaint.setStyle(Paint.Style.STROKE);
         smokePaint.setStyle(Paint.Style.FILL);
+    }
+
+    /** Height below this view taken by other elements (e.g. the cigarette bar). */
+    public void setBottomReserve(int px) {
+        if (px < 0) px = 0;
+        if (bottomReserve == px) return;
+        bottomReserve = px;
+        invalidate();
     }
 
     public void setTimeline(boolean breathing, long startedAt,
@@ -98,7 +107,7 @@ public class BreathView extends View {
 
         float cx = w / 2f;
         float cy = h / 2f;
-        float rmax = Math.min(w, h) * 0.36f;
+        float rmax = Math.min(w, h + bottomReserve) * 0.36f;
 
         double scale = 0.42;
         double phasePos = -1.0;

@@ -14,9 +14,9 @@ import androidx.core.content.ContextCompat;
 
 /**
  * Horizontal cigarette progress bar for the smoker mode:
- * filter on the left (labelled "фильтр" in yellow), body fills with mint from
- * the filter as cycles pass. Only the real progress is drawn; the bar is full
- * exactly at the last cycle.
+ * yellow "фильтр" label on the left, then the filter and the body that fills
+ * with mint from the filter as cycles pass. Only the real progress is drawn;
+ * the bar is full exactly at the last cycle.
  */
 public class CigaretteView extends View {
 
@@ -47,12 +47,12 @@ public class CigaretteView extends View {
         labelPaint.setColor(ContextCompat.getColor(context, R.color.accent));
         labelPaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10.5f,
                 context.getResources().getDisplayMetrics()));
-        labelPaint.setTextAlign(Paint.Align.CENTER);
+        labelPaint.setTextAlign(Paint.Align.LEFT);
         labelPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         labelPaint.setLetterSpacing(0.04f);
         label = context.getString(R.string.cigarette_filter);
-        barArea = 18f * density;
-        labelGap = 1f * density;
+        barArea = 15f * density;
+        labelGap = 8f * density;
     }
 
     public void setProgress(float p) {
@@ -63,18 +63,21 @@ public class CigaretteView extends View {
         invalidate();
     }
 
-    private float labelBaseline() {
+    private int desiredHeight() {
         Paint.FontMetrics fm = labelPaint.getFontMetrics();
-        return barArea + labelGap - fm.ascent;
+        float textH = fm.descent - fm.ascent;
+        return (int) Math.ceil(Math.max(barArea, textH + 2f * density));
+    }
+
+    /** Height reserved for this view (the caller also adds the layout bottom margin). */
+    public int getReservedHeight() {
+        return desiredHeight();
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        Paint.FontMetrics fm = labelPaint.getFontMetrics();
-        float textH = fm.descent - fm.ascent;
-        int desiredH = (int) Math.ceil(barArea + labelGap + textH + density);
         int w = resolveSize(getSuggestedMinimumWidth(), widthMeasureSpec);
-        int h = resolveSize(desiredH, heightMeasureSpec);
+        int h = resolveSize(desiredHeight(), heightMeasureSpec);
         setMeasuredDimension(w, h);
     }
 
@@ -84,54 +87,55 @@ public class CigaretteView extends View {
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
 
-        float cy = barArea / 2f;
-        float bodyH = Math.min(12f * density, Math.max(4f * density, barArea - 4f * density));
+        float cy = h / 2f;
+        float bodyH = Math.min(12f * density, Math.max(4f * density, h - 3f * density));
         float top = cy - bodyH / 2f;
         float bottom = cy + bodyH / 2f;
         float r = bodyH / 2f;
-        float filterW = Math.max(42f * density, w * 0.22f);
-        if (filterW > w * 0.4f) filterW = w * 0.4f;
+
+        float labelW = labelPaint.measureText(label);
+        float barLeft = labelW + labelGap;
+        if (barLeft > w * 0.5f) barLeft = w * 0.5f;
+        float barW = w - barLeft;
+        float filterW = Math.max(42f * density, barW * 0.22f);
+        if (filterW > barW * 0.4f) filterW = barW * 0.4f;
+        float filterRight = barLeft + filterW;
 
         // filter: rounded on the left, flat on the right
         filterPath.reset();
-        filterPath.moveTo(filterW, top);
-        filterPath.lineTo(Math.min(r, filterW), top);
-        filterPath.quadTo(0, top, 0, cy);
-        filterPath.quadTo(0, bottom, Math.min(r, filterW), bottom);
-        filterPath.lineTo(filterW, bottom);
+        filterPath.moveTo(filterRight, top);
+        filterPath.lineTo(barLeft + Math.min(r, filterW), top);
+        filterPath.quadTo(barLeft, top, barLeft, cy);
+        filterPath.quadTo(barLeft, bottom, barLeft + Math.min(r, filterW), bottom);
+        filterPath.lineTo(filterRight, bottom);
         filterPath.close();
         canvas.drawPath(filterPath, filterPaint);
 
         // body: flat on the left, rounded on the right
         bodyPath.reset();
-        bodyPath.moveTo(filterW, top);
+        bodyPath.moveTo(filterRight, top);
         bodyPath.lineTo(w - r, top);
         bodyPath.quadTo(w, top, w, cy);
         bodyPath.quadTo(w, bottom, w - r, bottom);
-        bodyPath.lineTo(filterW, bottom);
+        bodyPath.lineTo(filterRight, bottom);
         bodyPath.close();
 
         canvas.save();
         canvas.clipPath(bodyPath);
 
-        float bodyW = w - filterW;
-        float fillX = filterW + bodyW * progress;
+        float bodyW = w - filterRight;
+        float fillX = filterRight + bodyW * progress;
 
         if (progress > 0f) {
-            canvas.drawRect(filterW, top, fillX, bottom, fillPaint);
+            canvas.drawRect(filterRight, top, fillX, bottom, fillPaint);
         }
         canvas.restore();
 
         canvas.drawPath(bodyPath, strokePaint);
 
-        // yellow "фильтр" label under the filter tip
-        float baseline = labelBaseline();
+        // yellow "фильтр" label to the left of the filter tip, on the bar line
         Paint.FontMetrics fm = labelPaint.getFontMetrics();
-        if (baseline + fm.descent <= h) {
-            float textW = labelPaint.measureText(label);
-            float cx = Math.max(filterW / 2f, textW / 2f + 2f * density);
-            if (cx + textW / 2f > w - 2f * density) cx = w - 2f * density - textW / 2f;
-            canvas.drawText(label, cx, baseline, labelPaint);
-        }
+        float baseline = cy - (fm.ascent + fm.descent) / 2f;
+        canvas.drawText(label, 0f, baseline, labelPaint);
     }
 }
