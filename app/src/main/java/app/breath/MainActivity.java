@@ -89,7 +89,6 @@ public class MainActivity extends AppCompatActivity
     private String mantraInhale = "Я";
     private String mantraExhale = "МОГУ";
     private TextView settingsMantraValue;
-    private boolean awaitingLockTaskConfirm = false;
     private boolean lockRequestPending = false;
     private long stopLockGuardUntil = 0L;
     private MaterialButton btnBreath;
@@ -706,15 +705,12 @@ public class MainActivity extends AppCompatActivity
                         || state == ActivityManager.LOCK_TASK_MODE_PINNED) return true;
             }
             lockRequestPending = true;
-            awaitingLockTaskConfirm = true;
             uiHandler.removeCallbacks(lockPendingTimeoutRunnable);
             uiHandler.postDelayed(lockPendingTimeoutRunnable, 3000L);
-            uiHandler.postDelayed(() -> awaitingLockTaskConfirm = false, 1500L);
             startLockTask();
             Log.i("MainActivity", "startLockTask requested");
             return true;
         } catch (Exception e) {
-            awaitingLockTaskConfirm = false;
             lockRequestPending = false;
             uiHandler.removeCallbacks(lockPendingTimeoutRunnable);
             Log.w("MainActivity", "startLockTask failed: " + e);
@@ -1919,7 +1915,6 @@ public class MainActivity extends AppCompatActivity
     protected void onResume() {
         super.onResume();
         resumed = true;
-        awaitingLockTaskConfirm = false;
         prefs.registerOnSharedPreferenceChangeListener(this);
         BreathService.sync(this);
         SmokeReminders.scheduleNext(this);
@@ -1980,11 +1975,6 @@ public class MainActivity extends AppCompatActivity
         uiHandler.removeCallbacks(uiTicker);
         uiHandler.removeCallbacks(mantraTickRunnable);
         mantraTicking = false;
-        if (quietShown && !awaitingLockTaskConfirm) {
-            quietShown = false;
-            quietOverlay.animate().cancel();
-            quietOverlay.setVisibility(View.GONE);
-        }
         prefs.unregisterOnSharedPreferenceChangeListener(this);
     }
 

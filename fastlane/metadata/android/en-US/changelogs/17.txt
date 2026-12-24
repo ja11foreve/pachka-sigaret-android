@@ -1,1 +1,1 @@
-Lock fix: rotating the phone no longer sends it to the lock screen; Keep screen on holds the screen more reliably while locked; lock state syncs with the system; before unpinning, a warning explains that ColorOS may ask to unlock.
+Lock fix: rotating the phone no longer sends it to the lock screen; Keep screen on holds the screen more reliably while locked; lock state syncs with the system; the quiet screen stays after locking and returning to the app; before unpinning, a warning explains that ColorOS may ask to unlock.
