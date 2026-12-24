@@ -1,1 +1,1 @@
-The app is renamed to Flow Rhythm. The main screen shows «Я МОГУ»; the notification shows the app name "Ритм потока" and the line «Я МОГУ · Вдох · 3 с · Дыхание 4-4-6».
+The app is renamed to Flow Rhythm. The main screen shows «Я МОГУ»; the notification shows the mode/rhythm and phase: "Дыхание 4-4-6 · музыка" and «Вдох · 3 с».

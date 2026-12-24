@@ -1161,11 +1161,6 @@ public class BreathService extends Service {
         super.onDestroy();
     }
 
-    private String[] notifEntry(String line) {
-        return new String[]{getString(R.string.app_name),
-                getString(R.string.i_can_motto) + " · " + line};
-    }
-
     private String[] notifTitleText() {
         int mode = prefs.getInt(Prefs.MODE, MODE_FREE);
         int outMode = prefs.getInt(Prefs.BREATH_MODE, Prefs.DEFAULT_MODE);
@@ -1177,32 +1172,32 @@ public class BreathService extends Service {
                 long until = prefs.getLong(Prefs.SMOKE_COUNTDOWN_UNTIL, 0L);
                 int rem = (int) Math.ceil((until - SystemClock.elapsedRealtime()) / 1000.0);
                 if (rem < 1) rem = 1;
-                return notifEntry("Отсчёт · " + rem + " с · Курильщик 4-4-" + outMode);
+                return new String[]{"Курильщик 4-4-" + outMode, "Отсчёт · " + rem + " с"};
             } else if (st == SMOKE_RUNNING) {
                 int done = prefs.getInt(Prefs.SMOKE_CYCLES_DONE, 0);
-                return notifEntry(currentPhaseText(rhythm) + " · Курильщик "
-                        + done + " / " + Prefs.smokeMax(prefs));
+                return new String[]{"Курильщик · " + done + " / " + Prefs.smokeMax(prefs),
+                        currentPhaseText(rhythm)};
             } else if (st == SMOKE_COOLDOWN) {
                 long until = prefs.getLong(Prefs.SMOKE_COOLDOWN_UNTIL, 0L);
                 int mins = (int) Math.ceil((until - System.currentTimeMillis()) / 60000.0);
                 if (mins < 1) mins = 1;
-                return notifEntry("Следующая через " + mins + " мин · Курильщик");
+                return new String[]{"Курильщик", "Следующая через " + mins + " мин"};
             }
             if (musicOn) {
                 boolean paused = prefs.getBoolean(Prefs.MUSIC_PAUSED, false);
-                return notifEntry((paused ? "Пауза" : "Играет по кругу") + " · Музыка");
+                return new String[]{"Музыка", paused ? "Пауза" : "Играет по кругу"};
             }
-            return notifEntry("Готов · Курильщик");
+            return new String[]{"Курильщик", "Готов"};
         }
         boolean breathOn = prefs.getBoolean(Prefs.BREATH_ON, false);
         if (breathOn) {
-            String ctx = "Дыхание " + Rhythms.formulaOf(rhythm) + (musicOn ? " · музыка" : "");
-            return notifEntry(currentPhaseText(rhythm) + " · " + ctx);
+            String title = "Дыхание " + Rhythms.formulaOf(rhythm) + (musicOn ? " · музыка" : "");
+            return new String[]{title, currentPhaseText(rhythm)};
         } else if (musicOn) {
             boolean paused = prefs.getBoolean(Prefs.MUSIC_PAUSED, false);
-            return notifEntry((paused ? "Пауза" : "Играет по кругу") + " · Музыка");
+            return new String[]{"Музыка", paused ? "Пауза" : "Играет по кругу"};
         }
-        return notifEntry("Остановлено · Дыхание");
+        return new String[]{"Дыхание", "Остановлено"};
     }
 
     private String currentPhaseText(int[] r) {
