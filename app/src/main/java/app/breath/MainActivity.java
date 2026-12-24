@@ -74,6 +74,8 @@ public class MainActivity extends AppCompatActivity
     private BreathView quietBreathView;
     private TextView quietMantra;
     private TextView quietPhase;
+    private CigaretteView quietCigaretteView;
+    private ImageButton btnQuietLock;
     private boolean quietShown = false;
     private MaterialButton btnBreath;
     private MaterialButton btnExtra;
@@ -174,6 +176,13 @@ public class MainActivity extends AppCompatActivity
         quietBreathView = findViewById(R.id.quietBreathView);
         quietMantra = findViewById(R.id.quietMantra);
         quietPhase = findViewById(R.id.quietPhase);
+        quietCigaretteView = findViewById(R.id.quietCigaretteView);
+        btnQuietLock = findViewById(R.id.btnQuietLock);
+        btnQuietLock.setOnClickListener(v -> {
+            boolean now = !prefs.getBoolean(Prefs.LOCKED, false);
+            prefs.edit().putBoolean(Prefs.LOCKED, now).apply();
+            applyLock();
+        });
         btnQuiet.setOnClickListener(v -> {
             if (isActiveBreath()) {
                 enterQuietMode();
@@ -181,7 +190,9 @@ public class MainActivity extends AppCompatActivity
                 Toast.makeText(this, R.string.quiet_screen_need_breath, Toast.LENGTH_SHORT).show();
             }
         });
-        quietOverlay.setOnClickListener(v -> exitQuietMode());
+        quietOverlay.setOnClickListener(v -> {
+            if (!prefs.getBoolean(Prefs.LOCKED, false)) exitQuietMode();
+        });
         btnBreath = findViewById(R.id.btnBreath);
         btnExtra = findViewById(R.id.btnExtra);
         btnMusic = findViewById(R.id.btnMusic);
@@ -555,9 +566,15 @@ public class MainActivity extends AppCompatActivity
     private void applyLock() {
         boolean locked = prefs.getBoolean(Prefs.LOCKED, false);
         blockShield.setVisibility(locked ? View.VISIBLE : View.GONE);
-        btnLock.setImageResource(locked ? R.drawable.ic_lock : R.drawable.ic_lock_open);
-        btnLock.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(this,
-                locked ? R.color.accent : R.color.muted)));
+        int icon = locked ? R.drawable.ic_lock : R.drawable.ic_lock_open;
+        ColorStateList tint = ColorStateList.valueOf(ContextCompat.getColor(this,
+                locked ? R.color.accent : R.color.muted));
+        btnLock.setImageResource(icon);
+        btnLock.setImageTintList(tint);
+        if (btnQuietLock != null) {
+            btnQuietLock.setImageResource(icon);
+            btnQuietLock.setImageTintList(tint);
+        }
         applyKeepScreenOn();
     }
 
@@ -588,6 +605,7 @@ public class MainActivity extends AppCompatActivity
         if (!smoke) {
             breathView.setBottomReserve(0);
             cigaretteView.setVisibility(View.GONE);
+            quietCigaretteView.setVisibility(View.GONE);
             btnExtra.setVisibility(View.GONE);
             int gapRem = breathOn ? pauseRemaining(activeRhythm) : 0;
             if (gapRem > 0) {
@@ -615,6 +633,8 @@ public class MainActivity extends AppCompatActivity
                 (ViewGroup.MarginLayoutParams) cigaretteView.getLayoutParams();
         breathView.setBottomReserve(cigaretteView.getReservedHeight() + cigLp.bottomMargin);
         cigaretteView.setProgress(done / (float) maxCyc);
+        quietCigaretteView.setVisibility(View.VISIBLE);
+        quietCigaretteView.setProgress(done / (float) maxCyc);
 
         if (state == BreathService.SMOKE_COUNTDOWN) {
             long until = prefs.getLong(Prefs.SMOKE_COUNTDOWN_UNTIL, 0L);
@@ -1419,6 +1439,7 @@ public class MainActivity extends AppCompatActivity
         quietOverlay.setVisibility(View.VISIBLE);
         quietOverlay.setAlpha(0f);
         quietOverlay.animate().alpha(1f).setDuration(450).start();
+        applyLock();
         updateMantra();
     }
 
@@ -1434,7 +1455,7 @@ public class MainActivity extends AppCompatActivity
     @Override
     public void onBackPressed() {
         if (quietShown) {
-            exitQuietMode();
+            if (!prefs.getBoolean(Prefs.LOCKED, false)) exitQuietMode();
             return;
         }
         super.onBackPressed();

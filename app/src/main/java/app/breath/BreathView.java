@@ -192,17 +192,17 @@ public class BreathView extends View {
 
     /** Exhale smoke for the smoker mode: dense at the start, thins out to nothing. */
     private void drawSmoke(Canvas canvas, float cx, float cy, float rmax, double u) {
-        double intensity = Math.pow(Math.max(0.0, 1.0 - u), 1.1)
+        double intensity = Math.pow(Math.max(0.0, 1.0 - u), 0.9)
                 * smooth(Math.min(1.0, u / 0.04));
         if (intensity <= 0.004) return;
 
         final int baseColor = 0xFFDCE6E2;
-        // big soft clouds
-        drawPuffs(canvas, cx, cy, rmax, u, intensity, baseColor, 0, 10,
-                0.24, 0.18, 0.30, 70.0, 1.15);
+        // big soft clouds (denser than before)
+        drawPuffs(canvas, cx, cy, rmax, u, intensity, baseColor, 0, 14,
+                0.27, 0.21, 0.35, 82.0, 1.22);
         // small detailed puffs
-        drawPuffs(canvas, cx, cy, rmax, u, intensity, baseColor, 100, 18,
-                0.08, 0.11, 0.15, 115.0, 1.35);
+        drawPuffs(canvas, cx, cy, rmax, u, intensity, baseColor, 100, 26,
+                0.085, 0.125, 0.18, 130.0, 1.45);
         smokePaint.setShader(null);
     }
 
