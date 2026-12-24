@@ -62,6 +62,8 @@ public class MainActivity extends AppCompatActivity
 
     private SharedPreferences prefs;
     private BreathView breathView;
+    private BreathAuraView auraView;
+    private BreathAuraView quietAuraView;
     private CigaretteView cigaretteView;
     private TextView tvStatus;
     private TextView tvToday;
@@ -164,6 +166,10 @@ public class MainActivity extends AppCompatActivity
 
         prefs = Prefs.get(this);
         breathView = findViewById(R.id.breathView);
+        auraView = findViewById(R.id.auraView);
+        quietAuraView = findViewById(R.id.quietAuraView);
+        auraView.setCenterBias(0.30f);
+        quietAuraView.setCenterBias(0.42f);
         cigaretteView = findViewById(R.id.cigaretteView);
         tvStatus = findViewById(R.id.tvStatus);
         tvToday = findViewById(R.id.tvToday);
@@ -1423,6 +1429,8 @@ public class MainActivity extends AppCompatActivity
         long started = activeBreath ? prefs.getLong(Prefs.BREATH_STARTED, 0L) : 0L;
         breathView.setTimeline(activeBreath, started, rhythm[0], rhythm[1], rhythm[2], rhythm[3]);
         quietBreathView.setTimeline(activeBreath, started, rhythm[0], rhythm[1], rhythm[2], rhythm[3]);
+        auraView.setTimeline(activeBreath, started, rhythm[0], rhythm[1], rhythm[2], rhythm[3]);
+        quietAuraView.setTimeline(activeBreath, started, rhythm[0], rhythm[1], rhythm[2], rhythm[3]);
         quietPhase.setText(tvStatus.getText());
         if (quietShown && !activeBreath) exitQuietMode();
         syncMantra(activeBreath);

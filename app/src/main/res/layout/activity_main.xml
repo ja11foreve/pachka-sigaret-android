@@ -6,6 +6,11 @@
     android:layout_height="match_parent"
     android:background="@color/bg">
 
+    <app.breath.BreathAuraView
+        android:id="@+id/auraView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
     <LinearLayout
         android:id="@+id/root"
         android:layout_width="match_parent"
@@ -513,6 +518,11 @@
         android:clickable="true"
         android:focusable="true"
         android:visibility="gone">
+
+        <app.breath.BreathAuraView
+            android:id="@+id/quietAuraView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
 
         <LinearLayout
             android:layout_width="match_parent"

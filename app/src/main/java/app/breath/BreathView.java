@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.os.SystemClock;
@@ -33,6 +34,11 @@ public class BreathView extends View {
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint smokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint organFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint organLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path leftLungPath = new Path();
+    private final Path rightLungPath = new Path();
+    private final Path veinPath = new Path();
     private final int colorEmpty;
     private final int colorFull;
     private final float density;
@@ -54,6 +60,10 @@ public class BreathView extends View {
         fillPaint.setStyle(Paint.Style.FILL);
         linePaint.setStyle(Paint.Style.STROKE);
         smokePaint.setStyle(Paint.Style.FILL);
+        organFillPaint.setStyle(Paint.Style.FILL);
+        organLinePaint.setStyle(Paint.Style.STROKE);
+        organLinePaint.setStrokeCap(Paint.Cap.ROUND);
+        organLinePaint.setStrokeJoin(Paint.Join.ROUND);
     }
 
     /** Height below this view taken by other elements (e.g. the cigarette bar). */
@@ -140,6 +150,7 @@ public class BreathView extends View {
         linePaint.setStrokeWidth(Math.max(1f, density));
         linePaint.setColor(withAlpha(color, active ? 30 : 18));
         canvas.drawCircle(cx, cy, rmax, linePaint);
+        drawMandala(canvas, cx, cy, rmax, color, active);
 
         float r = (float) (rmax * scale);
         float glowR = r * 1.45f;
@@ -171,6 +182,8 @@ public class BreathView extends View {
         }
         canvas.drawCircle(cx, cy, glowR, fillPaint);
 
+        drawLungs(canvas, cx, cy, r, color, fill, active);
+
         linePaint.setStrokeWidth(1.3f * density);
         linePaint.setColor(withAlpha(color, active ? 170 : 70));
         canvas.drawCircle(cx, cy, r, linePaint);
@@ -180,8 +193,91 @@ public class BreathView extends View {
             double exhaleEnd = holdEnd + outSec;
             if (phasePos >= holdEnd && phasePos < exhaleEnd) {
                 double u = (phasePos - holdEnd) / outSec;
+                drawRipples(canvas, cx, cy, rmax, u, color);
                 drawSmoke(canvas, cx, cy, rmax, u);
             }
+        }
+    }
+
+    /** Very slow faint arcs around the main ring: a quiet mandala that breathes with the circle. */
+    private void drawMandala(Canvas canvas, float cx, float cy, float rmax, int color, boolean active) {
+        linePaint.setStrokeWidth(Math.max(1f, density));
+        linePaint.setColor(withAlpha(color, active ? 24 : 11));
+        canvas.drawCircle(cx, cy, rmax * 1.13f, linePaint);
+        linePaint.setColor(withAlpha(color, active ? 14 : 6));
+        canvas.drawCircle(cx, cy, rmax * 1.25f, linePaint);
+        if (!active) return;
+        float rot = (float) ((SystemClock.elapsedRealtime() % 180000L) / 180000.0 * Math.PI * 2.0);
+        linePaint.setStrokeWidth(1.1f * density);
+        linePaint.setColor(withAlpha(color, 46));
+        float rr = rmax * 1.19f;
+        for (int i = 0; i < 6; i++) {
+            float start = (float) Math.toDegrees(rot) + i * 60f;
+            canvas.drawArc(cx - rr, cy - rr, cx + rr, cy + rr, start, 22f, false, linePaint);
+        }
+    }
+
+    /** Two mirrored leaf-like lungs with a soft stem and branching veins. */
+    private void drawLungs(Canvas canvas, float cx, float cy, float r, int color,
+                           float fill, boolean active) {
+        if (r <= 1f) return;
+        buildLobe(leftLungPath, cx, cy, r, -1f);
+        buildLobe(rightLungPath, cx, cy, r, 1f);
+        int fillAlpha = active ? (int) Math.round(22 + 28 * fill) : 16;
+        organFillPaint.setColor(withAlpha(color, fillAlpha));
+        canvas.drawPath(leftLungPath, organFillPaint);
+        canvas.drawPath(rightLungPath, organFillPaint);
+
+        organLinePaint.setStrokeWidth(1.2f * density);
+        organLinePaint.setColor(withAlpha(color, active ? (int) Math.round(118 + 52 * fill) : 78));
+        canvas.drawPath(leftLungPath, organLinePaint);
+        canvas.drawPath(rightLungPath, organLinePaint);
+
+        // trachea / stem and branching veins
+        organLinePaint.setStrokeWidth(0.9f * density);
+        organLinePaint.setColor(withAlpha(color, active ? 72 : 38));
+        canvas.drawLine(cx, cy - 0.56f * r, cx, cy - 0.35f * r, organLinePaint);
+        for (int side = -1; side <= 1; side += 2) {
+            float s = side;
+            veinPath.reset();
+            veinPath.moveTo(cx + s * 0.03f * r, cy - 0.35f * r);
+            veinPath.quadTo(cx + s * 0.14f * r, cy - 0.26f * r, cx + s * 0.12f * r, cy - 0.06f * r);
+            veinPath.quadTo(cx + s * 0.11f * r, cy + 0.14f * r, cx + s * 0.13f * r, cy + 0.33f * r);
+            veinPath.moveTo(cx + s * 0.17f * r, cy - 0.13f * r);
+            veinPath.quadTo(cx + s * 0.28f * r, cy - 0.06f * r, cx + s * 0.33f * r, cy + 0.05f * r);
+            veinPath.moveTo(cx + s * 0.14f * r, cy + 0.08f * r);
+            veinPath.quadTo(cx + s * 0.26f * r, cy + 0.15f * r, cx + s * 0.29f * r, cy + 0.27f * r);
+            canvas.drawPath(veinPath, organLinePaint);
+        }
+    }
+
+    private static void buildLobe(Path p, float cx, float cy, float r, float s) {
+        p.reset();
+        p.moveTo(cx + s * 0.045f * r, cy - 0.46f * r);
+        p.cubicTo(cx + s * 0.22f * r, cy - 0.49f * r,
+                cx + s * 0.46f * r, cy - 0.26f * r,
+                cx + s * 0.46f * r, cy + 0.02f * r);
+        p.cubicTo(cx + s * 0.46f * r, cy + 0.28f * r,
+                cx + s * 0.31f * r, cy + 0.44f * r,
+                cx + s * 0.16f * r, cy + 0.42f * r);
+        p.cubicTo(cx + s * 0.06f * r, cy + 0.40f * r,
+                cx + s * 0.025f * r, cy + 0.25f * r,
+                cx + s * 0.03f * r, cy + 0.10f * r);
+        p.cubicTo(cx + s * 0.035f * r, cy - 0.08f * r,
+                cx + s * 0.045f * r, cy - 0.28f * r,
+                cx + s * 0.045f * r, cy - 0.46f * r);
+        p.close();
+    }
+
+    private void drawRipples(Canvas canvas, float cx, float cy, float rmax, double u, int color) {
+        linePaint.setStrokeWidth(1.0f * density);
+        for (int i = 0; i < 2; i++) {
+            double p = u * 1.18 - i * 0.24;
+            if (p <= 0.0 || p >= 1.0) continue;
+            float rad = rmax * (1.04f + 0.28f * (float) p);
+            int alpha = (int) Math.round(30.0 * (1.0 - p));
+            linePaint.setColor(withAlpha(color, Math.max(0, alpha)));
+            canvas.drawCircle(cx, cy, rad, linePaint);
         }
     }
 
