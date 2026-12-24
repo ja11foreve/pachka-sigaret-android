@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Пачка сигарет</string>
+    <string name="app_name">Ритм потока</string>
     <string name="eyebrow">РИТМ</string>
     <string name="mode_6">4-4-6</string>
     <string name="mode_8">4-4-8</string>
@@ -39,12 +39,12 @@
     <string name="settings_share_app">Поделиться приложением</string>
     <string name="settings_github_releases">Релизы на GitHub (откроется браузер)</string>
     <string name="share_app_chooser">Поделиться приложением</string>
-    <string name="share_app_text">Пачка сигарет — дыхание по ритму и перерывы между перекурами. Скачать APK: https://github.com/ja11foreve/pachka-sigaret/releases/latest</string>
+    <string name="share_app_text">Ритм потока — дыхание по ритму и перерывы между перекурами. Скачать APK: https://github.com/ja11foreve/pachka-sigaret/releases/latest</string>
     <string name="app_releases_url" translatable="false">https://github.com/ja11foreve/pachka-sigaret/releases/latest</string>
     <string name="app_source_url" translatable="false">https://github.com/ja11foreve/pachka-sigaret-android</string>
     <string name="no_app_for_link">Нет приложения, чтобы открыть ссылку</string>
     <string name="settings_about">О приложении</string>
-    <string name="no_smoke_motto">Я НЕ ХОЧУ КУРИТЬ</string>
+    <string name="i_can_motto">Я МОГУ</string>
     <string name="cigarette_filter">фильтр</string>
     <string name="sound_desc_surf">Океанская волна на вдохе и выдохе; на задержке — гонг и поющая чаша. Реальная запись.</string>
     <string name="sound_desc_synth">Сгенерировано в коде: шум-волна и тона; на задержке — свой синтезированный аккорд (колокольчик C4+G4+C5), без записей.</string>
