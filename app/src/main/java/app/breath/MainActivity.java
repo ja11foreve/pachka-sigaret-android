@@ -639,6 +639,12 @@ public class MainActivity extends AppCompatActivity
         btnBreath.setAlpha(enabled ? 1f : 0.55f);
     }
 
+    private static int soundDescRes(int style) {
+        if (style == 1) return R.string.sound_desc_synth;
+        if (style == 2) return R.string.sound_desc_forest;
+        return R.string.sound_desc_surf;
+    }
+
     private void showSettingsDialog() {
         int cur = prefs.getInt(Prefs.SOUND_STYLE, 0);
         float d = getResources().getDisplayMetrics().density;
@@ -670,22 +676,24 @@ public class MainActivity extends AppCompatActivity
         }
         int safeCur = Math.max(0, Math.min(cur, items.length - 1));
         group.check(group.getChildAt(safeCur).getId());
+
+        TextView soundDesc = new TextView(this);
+        soundDesc.setText(soundDescRes(safeCur));
+        soundDesc.setTextSize(13);
+        soundDesc.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        soundDesc.setLineSpacing(0f, 1.12f);
+        soundDesc.setPadding(0, Math.round(6 * d), 0, 0);
+
         group.setOnCheckedChangeListener((g, id) -> {
             View v = g.findViewById(id);
             if (v == null) return;
             int idx = g.indexOfChild(v);
             if (idx < 0) return;
             prefs.edit().putInt(Prefs.SOUND_STYLE, idx).apply();
+            soundDesc.setText(soundDescRes(idx));
             BreathService.sync(this);
         });
         box.addView(group);
-
-        TextView soundDesc = new TextView(this);
-        soundDesc.setText(R.string.sound_styles_desc);
-        soundDesc.setTextSize(13);
-        soundDesc.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
-        soundDesc.setLineSpacing(0f, 1.12f);
-        soundDesc.setPadding(0, Math.round(6 * d), 0, 0);
         box.addView(soundDesc);
 
         MaterialSwitch swTicks = new MaterialSwitch(this);

@@ -1,0 +1,1 @@
+Under the breathing sound selector the description now matches the selected sound only — Surf, Synth or Forest; clear what plays on inhale, exhale and hold.
