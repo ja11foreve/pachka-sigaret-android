@@ -5,6 +5,7 @@ import android.app.ActivityManager;
 import android.app.AlarmManager;
 import android.app.KeyguardManager;
 import android.app.NotificationManager;
+import android.app.StatusBarManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -12,6 +13,9 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.database.Cursor;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Icon;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
@@ -19,10 +23,19 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.util.Log;
+import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -42,6 +55,7 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
@@ -51,22 +65,34 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.documentfile.provider.DocumentFile;
 
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
+import com.google.android.material.snackbar.Snackbar;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public class MainActivity extends AppCompatActivity
         implements SharedPreferences.OnSharedPreferenceChangeListener {
 
     private static final String STATE_QUIET_SHOWN = "quiet_shown";
+    public static final String EXTRA_CRAVING = "open_craving";
+    public static final long CRAVING_DURATION_MS = 180_000L;
+    // 12 tips × 15 s = 180 s: four equal 45 s stages, three tips per stage.
+    private static final long CRAVING_TIP_MS = 15_000L;
+    private static final float[] CRAVING_STAGE_BOUNDS = {0f, 0.25f, 0.5f, 0.75f, 1f};
 
     private SharedPreferences prefs;
     private BreathView breathView;
@@ -92,11 +118,60 @@ public class MainActivity extends AppCompatActivity
     private String mantraInhale = "Я";
     private String mantraExhale = "МОГУ";
     private TextView settingsMantraValue;
-    private boolean lockRequestPending = false;
-    private long stopLockGuardUntil = 0L;
     private MaterialButton btnBreath;
     private MaterialButton btnExtra;
     private MaterialButton btnMusic;
+    private MaterialButton btnCraving;
+    private FrameLayout cravingOverlay;
+    private LinearLayout cravingRunBox;
+    private LinearLayout cravingDoneBox;
+    private CravingWaveView cravingWave;
+    private TextView cravingStageView;
+    private TextView cravingTimerView;
+    private TextView cravingPhaseView;
+    private LinearLayout cravingTipCard;
+    private TextView cravingEyebrow;
+    private TextView tvTip;
+    private TextView tvTipCounter;
+    private TipTimerView tipTimer;
+    private TextView cravingPlanRow;
+    private TextView cravingPlanReminder;
+    private MaterialButton btnCravingDone;
+    private MaterialButton btnCravingAgain;
+    private BottomSheetDialog planSheet;
+    private TextView planSheetTitle;
+    private TextView planMyTitle;
+    private ChipGroup planCustomGroup;
+    private Chip planChipBreath;
+    private Chip planChipCraving;
+    private Chip planChipWater;
+    private Chip planChipDistract;
+    private Chip planChipOnce;
+    private Chip planChipKeep;
+    private MaterialButton btnPlanSave;
+    private MaterialButton btnPlanRemove;
+    private final List<Chip> planCustomChips = new ArrayList<>();
+    private boolean planSheetLoading = false;
+    private String planSelectedKey = null;
+    private String planSelectedScope = "once";
+    private boolean planOnceShownThisSession = false;
+    private String planShownAtStartKey = "";
+    private static final String[] CRAVING_PLAN_KEYS = {"breath", "craving", "water", "distract"};
+    private static final int[] CRAVING_PLAN_LABEL_RES = {
+            R.string.craving_plan_breath, R.string.craving_plan_craving,
+            R.string.craving_plan_water, R.string.craving_plan_distract};
+    private TextView settingsCravingWordValue;
+    private String[] cravingTips = new String[0];
+    private final int[] cravingTipGroupStart = new int[4];
+    private final int[] cravingTipGroupCount = new int[4];
+    private int cravingStageIdx = -1;
+    private int tipIndex = 0;
+    private int tipPlanIdx = -1;
+    private long tipSlotStartMs = -1L;
+    private boolean cravingActive = false;
+    private int cravingStage = 0;
+    private long cravingStartEl = 0L;
+    private boolean cravingPrevBreathOn = false;
     private MaterialButton btnMode6;
     private MaterialButton btnMode8;
     private MaterialButton btnRhythm;
@@ -113,16 +188,27 @@ public class MainActivity extends AppCompatActivity
     private SeekBar seekBar;
     private TextView tvTrackTitle;
     private TextView tvTime;
+    private ImageButton btnExclude;
+    private List<String> knownExcluded;
+    private Snackbar excludeSnackbar;
 
     private Slider sliderMedia;
     private View blockShield;
     private ImageButton btnLock;
+    private View cravingShield;
+    private ImageButton btnCravingLock;
+    private Snackbar lockSnackbar;
+    private Vibrator vibrator;
+    private boolean lungsVibrating = false;
     private ImageButton btnStop;
     private ImageButton btnSettings;
     private AudioManager audioManager;
     private boolean mediaTouching = false;
 
     private boolean updating = false;
+    private boolean lockRequestPending = false;
+    private boolean quietLockAwaitingResult = false;
+    private long stopLockGuardUntil = 0L;
     private boolean pendingMusicStart = false;
     private boolean seeking = false;
     private boolean resumed = false;
@@ -140,9 +226,10 @@ public class MainActivity extends AppCompatActivity
             updateStatus();
             updatePlayerUi();
             updateMediaVolumeUi();
-            if (lockRequestPending || prefs.getBoolean(Prefs.LOCKED, false)
+            updateCravingUi();
+            if (lockRequestPending || prefs.getBoolean(Prefs.QUIET_LOCKED, false)
                     || isLockTaskActive()) {
-                reconcileLockState();
+                reconcileQuietLockState();
             }
             uiHandler.postDelayed(this, 400);
         }
@@ -162,7 +249,7 @@ public class MainActivity extends AppCompatActivity
     private final Runnable lockSyncRunnable = new Runnable() {
         @Override
         public void run() {
-            reconcileLockState();
+            reconcileQuietLockState();
         }
     };
 
@@ -170,7 +257,16 @@ public class MainActivity extends AppCompatActivity
         @Override
         public void run() {
             lockRequestPending = false;
-            reconcileLockState();
+            reconcileQuietLockState();
+        }
+    };
+
+    private final Runnable quietLockOnHintRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (prefs.getBoolean(Prefs.QUIET_LOCKED, false)) {
+                showLockHint(R.string.quiet_lock_on_hint);
+            }
         }
     };
 
@@ -199,6 +295,13 @@ public class MainActivity extends AppCompatActivity
         setContentView(R.layout.activity_main);
 
         prefs = Prefs.get(this);
+        if (prefs.contains(Prefs.LEGACY_CRAVING_LOG)) {
+            prefs.edit().remove(Prefs.LEGACY_CRAVING_LOG).apply();
+        }
+        if (prefs.contains("craving_haptic")) {
+            prefs.edit().remove("craving_haptic").apply();
+        }
+        Prefs.migrateSmokeRhythm(prefs);
         restoreQuietOnResume = savedInstanceState != null
                 && savedInstanceState.getBoolean(STATE_QUIET_SHOWN, false);
         loadMantra();
@@ -225,7 +328,7 @@ public class MainActivity extends AppCompatActivity
                 android.util.TypedValue.COMPLEX_UNIT_SP);
         quietCigaretteView = findViewById(R.id.quietCigaretteView);
         btnQuietLock = findViewById(R.id.btnQuietLock);
-        btnQuietLock.setOnClickListener(v -> toggleLock());
+        btnQuietLock.setOnClickListener(v -> toggleQuietLock());
         btnQuiet.setOnClickListener(v -> {
             if (isActiveBreath()) {
                 enterQuietMode();
@@ -234,11 +337,47 @@ public class MainActivity extends AppCompatActivity
             }
         });
         quietOverlay.setOnClickListener(v -> {
-            if (!prefs.getBoolean(Prefs.LOCKED, false)) exitQuietMode();
+            if (!prefs.getBoolean(Prefs.QUIET_LOCKED, false)) exitQuietMode();
         });
         btnBreath = findViewById(R.id.btnBreath);
         btnExtra = findViewById(R.id.btnExtra);
         btnMusic = findViewById(R.id.btnMusic);
+        btnCraving = findViewById(R.id.btnCraving);
+        cravingOverlay = findViewById(R.id.cravingOverlay);
+        cravingRunBox = findViewById(R.id.cravingRunBox);
+        cravingDoneBox = findViewById(R.id.cravingDoneBox);
+        cravingShield = findViewById(R.id.cravingShield);
+        btnCravingLock = findViewById(R.id.btnCravingLock);
+        btnCravingLock.setOnClickListener(v -> toggleLock());
+        cravingWave = findViewById(R.id.cravingWave);
+        cravingStageView = findViewById(R.id.cravingStage);
+        cravingTimerView = findViewById(R.id.cravingTimer);
+        try {
+            android.graphics.Typeface loraSemi = androidx.core.content.res.ResourcesCompat.getFont(this, R.font.lora_semibold);
+            android.graphics.Typeface loraMed = androidx.core.content.res.ResourcesCompat.getFont(this, R.font.lora_medium);
+            if (loraSemi != null) {
+                ((TextView) findViewById(R.id.cravingTitle)).setTypeface(loraSemi);
+                ((TextView) findViewById(R.id.cravingDoneTitle)).setTypeface(loraSemi);
+            }
+            if (loraMed != null) {
+                cravingTimerView.setTypeface(loraMed);
+            }
+        } catch (Exception e) {
+            Log.w("MainActivity", "lora font: " + e);
+        }
+        cravingPhaseView = findViewById(R.id.cravingPhase);
+        cravingTipCard = findViewById(R.id.cravingTipCard);
+        tvTip = findViewById(R.id.tvTip);
+        cravingEyebrow = findViewById(R.id.cravingEyebrow);
+        tvTipCounter = findViewById(R.id.tvTipCounter);
+        tipTimer = findViewById(R.id.tipTimer);
+        cravingPlanRow = findViewById(R.id.cravingPlanRow);
+        cravingPlanRow.setOnClickListener(v -> showPlanSheet());
+        cravingPlanReminder = findViewById(R.id.cravingPlanReminder);
+        cravingPlanReminder.setOnClickListener(v -> showPlanSheet());
+        btnCravingDone = findViewById(R.id.btnCravingDone);
+        btnCravingAgain = findViewById(R.id.btnCravingAgain);
+        buildCravingTips();
         btnMode6 = findViewById(R.id.btnMode6);
         btnMode8 = findViewById(R.id.btnMode8);
         btnRhythm = findViewById(R.id.btnRhythm);
@@ -262,6 +401,7 @@ public class MainActivity extends AppCompatActivity
         seekBar = findViewById(R.id.seekBar);
         tvTrackTitle = findViewById(R.id.tvTrackTitle);
         tvTime = findViewById(R.id.tvTime);
+        btnExclude = findViewById(R.id.btnExclude);
 
         View root = findViewById(R.id.rootFrame);
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
@@ -276,7 +416,40 @@ public class MainActivity extends AppCompatActivity
             refreshUi();
         });
         btnMusic.setOnClickListener(v -> toggleMusic());
+        btnCraving.setOnClickListener(v -> beginCravingSession());
+        findViewById(R.id.btnCravingAbort).setOnClickListener(v -> abortCraving());
+        btnCravingDone.setOnClickListener(v -> closeCraving());
+        btnCravingAgain.setOnClickListener(v -> {
+            closeCraving();
+            uiHandler.postDelayed(this::beginCravingSession, 280);
+        });
+        findViewById(R.id.btnTipPrev).setOnClickListener(v -> manualTip(-1));
+        findViewById(R.id.btnTipNext).setOnClickListener(v -> manualTip(1));
+        final float[] tipDown = new float[2];
+        cravingTipCard.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    tipDown[0] = ev.getX();
+                    tipDown[1] = ev.getY();
+                    return true;
+                case MotionEvent.ACTION_UP: {
+                    float dx = ev.getX() - tipDown[0];
+                    float dy = ev.getY() - tipDown[1];
+                    float slop = 48f * getResources().getDisplayMetrics().density;
+                    if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
+                        manualTip(dx < 0 ? 1 : -1);
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL:
+                    return true;
+            }
+            return false;
+        });
         findViewById(R.id.btnPick).setOnClickListener(v -> openFolderPicker(false));
+        btnExclude.setOnClickListener(v ->
+                BreathService.control(this, BreathService.ACTION_MUSIC_EXCLUDE, -1));
+        tvTracks.setOnClickListener(v -> showExcludedSheet());
 
         btnPrev.setOnClickListener(v -> BreathService.control(this, BreathService.ACTION_MUSIC_PREV, -1));
         btnNext.setOnClickListener(v -> BreathService.control(this, BreathService.ACTION_MUSIC_NEXT, -1));
@@ -287,6 +460,27 @@ public class MainActivity extends AppCompatActivity
             refreshUi();
         });
         btnLock.setOnClickListener(v -> toggleLock());
+        breathView.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    if (canLungsVibrate() && breathView.hitLungs(ev.getX(), ev.getY())) {
+                        startLungsVibration();
+                        return true;
+                    }
+                    return false;
+                case MotionEvent.ACTION_MOVE:
+                    return lungsVibrating;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (lungsVibrating) {
+                        stopLungsVibration();
+                        return true;
+                    }
+                    return false;
+                default:
+                    return lungsVibrating;
+            }
+        });
         btnStop.setOnClickListener(v -> stopEverything());
         btnSettings.setOnClickListener(v -> showSettingsDialog());
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -312,9 +506,9 @@ public class MainActivity extends AppCompatActivity
 
         modeGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
             if (!isChecked || updating) return;
-            int newMode = checkedId == R.id.btnMode8 ? 8 : 6;
-            if (prefs.getInt(Prefs.BREATH_MODE, Prefs.DEFAULT_MODE) != newMode) {
-                prefs.edit().putInt(Prefs.BREATH_MODE, newMode).apply();
+            int newStyle = checkedId == R.id.btnMode8 ? 1 : 0;
+            if (Prefs.smokeStyle(prefs) != newStyle) {
+                prefs.edit().putInt(Prefs.SMOKE_STYLE, newStyle).apply();
             }
         });
 
@@ -348,6 +542,10 @@ public class MainActivity extends AppCompatActivity
 
         maybeAskNotifications();
         refreshUi();
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_CRAVING, false)) {
+            getIntent().removeExtra(EXTRA_CRAVING);
+            uiHandler.post(this::beginCravingSession);
+        }
     }
 
     private void maybeAskNotifications() {
@@ -386,8 +584,12 @@ public class MainActivity extends AppCompatActivity
     private void toggleMusic() {
         boolean on = prefs.getBoolean(Prefs.MUSIC_ON, false);
         if (!on) {
-            if (trackCount() == 0) {
+            if (rawTrackCount() == 0) {
                 openFolderPicker(true);
+                return;
+            }
+            if (trackCount() == 0) {
+                Toast.makeText(this, R.string.tracks_all_excluded_hint, Toast.LENGTH_SHORT).show();
                 return;
             }
             prefs.edit().putBoolean(Prefs.MUSIC_ON, true).apply();
@@ -421,11 +623,26 @@ public class MainActivity extends AppCompatActivity
             final int count = entries.size();
             if (count > 0) {
                 StringBuilder sb = new StringBuilder();
+                Set<String> scanned = new HashSet<>();
                 for (String[] e : entries) {
                     if (sb.length() > 0) sb.append('\n');
                     sb.append(e[1]);
+                    scanned.add(e[1]);
+                }
+                // Exclusions belong to the chosen folder: drop ones that are not in it.
+                StringBuilder keep = new StringBuilder();
+                for (String ex : readExcluded()) {
+                    if (scanned.contains(ex)) {
+                        if (keep.length() > 0) keep.append('\n');
+                        keep.append(ex);
+                    }
                 }
                 SharedPreferences.Editor ed = Prefs.get(app).edit().putString(Prefs.TRACKS, sb.toString());
+                if (keep.length() == 0) {
+                    ed.remove(Prefs.MUSIC_EXCLUDED);
+                } else {
+                    ed.putString(Prefs.MUSIC_EXCLUDED, keep.toString());
+                }
                 if (startAfter) ed.putBoolean(Prefs.MUSIC_ON, true);
                 ed.apply();
                 BreathService.sync(app);
@@ -477,7 +694,7 @@ public class MainActivity extends AppCompatActivity
                 || lower.endsWith(".mka");
     }
 
-    private int trackCount() {
+    private int rawTrackCount() {
         String raw = prefs.getString(Prefs.TRACKS, "");
         if (raw == null || raw.isEmpty()) return 0;
         int n = 0;
@@ -485,6 +702,177 @@ public class MainActivity extends AppCompatActivity
             if (!s.isEmpty()) n++;
         }
         return n;
+    }
+
+    private List<String> readExcluded() {
+        List<String> out = new ArrayList<>();
+        String raw = prefs.getString(Prefs.MUSIC_EXCLUDED, "");
+        if (raw != null && !raw.isEmpty()) {
+            for (String s : raw.split("\n")) {
+                if (!s.isEmpty() && !out.contains(s)) out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /** Tracks allowed to play: folder scan minus the exclusion list. */
+    private int trackCount() {
+        int raw = rawTrackCount();
+        if (raw == 0) return 0;
+        List<String> excluded = readExcluded();
+        if (excluded.isEmpty()) return raw;
+        int n = 0;
+        for (String s : prefs.getString(Prefs.TRACKS, "").split("\n")) {
+            if (!s.isEmpty() && !excluded.contains(s)) n++;
+        }
+        return n;
+    }
+
+    private void removeExcluded(String uriStr) {
+        List<String> excluded = readExcluded();
+        if (!excluded.remove(uriStr)) return;
+        if (excluded.isEmpty()) {
+            prefs.edit().remove(Prefs.MUSIC_EXCLUDED).apply();
+        } else {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < excluded.size(); i++) {
+                if (i > 0) sb.append('\n');
+                sb.append(excluded.get(i));
+            }
+            prefs.edit().putString(Prefs.MUSIC_EXCLUDED, sb.toString()).apply();
+        }
+        Log.i("BreathService", "music unexclude");
+        BreathService.sync(this);
+        refreshUi();
+    }
+
+    private int selectableItemBackground() {
+        android.util.TypedValue tv = new android.util.TypedValue();
+        if (getTheme().resolveAttribute(
+                android.R.attr.selectableItemBackgroundBorderless, tv, true)) {
+            return tv.resourceId;
+        }
+        return 0;
+    }
+
+    private String trackTitleForUri(String uriStr) {
+        try {
+            Uri uri = Uri.parse(uriStr);
+            try (Cursor c = getContentResolver().query(uri,
+                    new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (c != null && c.moveToFirst()) {
+                    String n = c.getString(0);
+                    if (n != null && !n.isEmpty()) {
+                        int dot = n.lastIndexOf('.');
+                        if (dot > 0) n = n.substring(0, dot);
+                        return n;
+                    }
+                }
+            }
+            String seg = uri.getLastPathSegment();
+            if (seg != null) {
+                seg = Uri.decode(seg);
+                int slash = seg.lastIndexOf('/');
+                if (slash >= 0 && slash + 1 < seg.length()) seg = seg.substring(slash + 1);
+                int dot = seg.lastIndexOf('.');
+                if (dot > 0) seg = seg.substring(0, dot);
+                if (!seg.isEmpty()) return seg;
+            }
+        } catch (Exception ignored) {
+        }
+        return getString(R.string.track_untitled);
+    }
+
+    private void showExcludeSnackbar(String uriStr) {
+        if (excludeSnackbar != null) excludeSnackbar.dismiss();
+        excludeSnackbar = Snackbar.make(findViewById(R.id.rootFrame),
+                        getString(R.string.excluded_snackbar, trackTitleForUri(uriStr)),
+                        Snackbar.LENGTH_LONG)
+                .setAction(R.string.excluded_return, v -> removeExcluded(uriStr));
+        excludeSnackbar.setBackgroundTint(ContextCompat.getColor(this, R.color.surface));
+        excludeSnackbar.setTextColor(ContextCompat.getColor(this, R.color.text));
+        excludeSnackbar.setActionTextColor(ContextCompat.getColor(this, R.color.accent));
+        excludeSnackbar.show();
+    }
+
+    private void showExcludedSheet() {
+        final List<String> excluded = readExcluded();
+        if (excluded.isEmpty()) return;
+        float d = getResources().getDisplayMetrics().density;
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Math.round(24 * d), Math.round(10 * d), Math.round(24 * d), Math.round(20 * d));
+        scroll.addView(box);
+
+        android.graphics.drawable.GradientDrawable handleBg =
+                new android.graphics.drawable.GradientDrawable();
+        handleBg.setColor(ContextCompat.getColor(this, R.color.stroke));
+        handleBg.setCornerRadius(2 * d);
+        View handle = new View(this);
+        handle.setBackground(handleBg);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                Math.round(32 * d), Math.round(4 * d));
+        hlp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+        hlp.bottomMargin = Math.round(14 * d);
+        box.addView(handle, hlp);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.excluded_tracks_title);
+        title.setTextSize(18);
+        title.setTextColor(ContextCompat.getColor(this, R.color.text));
+        box.addView(title);
+
+        TextView hint = new TextView(this);
+        hint.setText(R.string.excluded_tracks_hint);
+        hint.setTextSize(12);
+        hint.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        hint.setLineSpacing(0f, 1.12f);
+        hint.setPadding(0, Math.round(4 * d), 0, Math.round(8 * d));
+        box.addView(hint);
+
+        final BottomSheetDialog dlg = new BottomSheetDialog(this);
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        box.addView(list);
+
+        for (final String uriStr : excluded) {
+            final LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(Math.round(48 * d));
+
+            TextView name = new TextView(this);
+            name.setText(trackTitleForUri(uriStr));
+            name.setTextSize(15);
+            name.setTextColor(ContextCompat.getColor(this, R.color.text));
+            name.setMaxLines(2);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(name, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView ret = new TextView(this);
+            ret.setText(R.string.excluded_return);
+            ret.setTextSize(14);
+            ret.setTextColor(ContextCompat.getColor(this, R.color.accent));
+            ret.setGravity(android.view.Gravity.CENTER);
+            ret.setMinimumHeight(Math.round(48 * d));
+            ret.setPadding(Math.round(12 * d), 0, 0, 0);
+            int bg = selectableItemBackground();
+            if (bg != 0) ret.setBackgroundResource(bg);
+            ret.setOnClickListener(v -> {
+                removeExcluded(uriStr);
+                list.removeView(row);
+                if (readExcluded().isEmpty()) {
+                    dlg.dismiss();
+                    Toast.makeText(this, R.string.excluded_all_returned, Toast.LENGTH_SHORT).show();
+                }
+            });
+            row.addView(ret);
+            list.addView(row);
+        }
+        dlg.setContentView(scroll);
+        dlg.show();
     }
 
     private int effectiveSmokeState() {
@@ -524,16 +912,18 @@ public class MainActivity extends AppCompatActivity
         updating = true;
         boolean musicOn = prefs.getBoolean(Prefs.MUSIC_ON, false);
         int mode = prefs.getInt(Prefs.MODE, BreathService.MODE_FREE);
-        int outMode = prefs.getInt(Prefs.BREATH_MODE, Prefs.DEFAULT_MODE);
+        int smokeStyle = Prefs.smokeStyle(prefs);
         float bv = prefs.getFloat(Prefs.BREATH_VOL, Prefs.DEFAULT_BREATH_VOL);
         float mv = prefs.getFloat(Prefs.MUSIC_VOL, Prefs.DEFAULT_MUSIC_VOL);
         int count = trackCount();
+        int rawCount = rawTrackCount();
+        int excludedCount = readExcluded().size();
 
         btnMusic.setIconResource(musicOn ? R.drawable.ic_pause : R.drawable.ic_play);
         styleToggle(btnMusic, musicOn);
 
         modeSwitch.check(mode == BreathService.MODE_SMOKE ? R.id.btnSmoke : R.id.btnFree);
-        modeGroup.check(outMode == 8 ? R.id.btnMode8 : R.id.btnMode6);
+        modeGroup.check(smokeStyle == 1 ? R.id.btnMode8 : R.id.btnMode6);
         int rhythmId = Rhythms.freeRhythmId(prefs);
         btnRhythm.setText(getString(R.string.rhythm_button,
                 getString(Rhythms.titleRes(rhythmId)),
@@ -548,9 +938,28 @@ public class MainActivity extends AppCompatActivity
             sliderMusic.setValue(mvRounded);
         }
 
-        tvTracks.setText(count == 0
-                ? getString(R.string.tracks_none)
-                : getString(R.string.tracks_count, count));
+        if (rawCount == 0) {
+            tvTracks.setText(R.string.tracks_none);
+            tvTracks.setClickable(false);
+            tvTracks.setFocusable(false);
+        } else if (excludedCount > 0) {
+            String shortPart = getResources().getQuantityString(R.plurals.tracks_excluded_short,
+                    excludedCount, excludedCount);
+            String full = getString(R.string.tracks_count_excluded, count, rawCount, shortPart);
+            SpannableString ss = new SpannableString(full);
+            int sep = full.indexOf(" · " + shortPart);
+            if (sep >= 0) {
+                ss.setSpan(new ForegroundColorSpan(ContextCompat.getColor(this, R.color.accent)),
+                        sep, full.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            tvTracks.setText(ss);
+            tvTracks.setClickable(true);
+            tvTracks.setFocusable(true);
+        } else {
+            tvTracks.setText(getString(R.string.tracks_count, count));
+            tvTracks.setClickable(false);
+            tvTracks.setFocusable(false);
+        }
 
         updating = false;
         applyLock();
@@ -611,51 +1020,145 @@ public class MainActivity extends AppCompatActivity
                 locked ? R.color.accent : R.color.muted));
         btnLock.setImageResource(icon);
         btnLock.setImageTintList(tint);
-        if (btnQuietLock != null) {
-            btnQuietLock.setImageResource(icon);
-            btnQuietLock.setImageTintList(tint);
+        if (btnCravingLock != null) {
+            btnCravingLock.setImageResource(icon);
+            btnCravingLock.setImageTintList(tint);
         }
+        if (cravingShield != null) {
+            cravingShield.setVisibility(locked ? View.VISIBLE : View.GONE);
+        }
+        applyQuietLock();
         applyKeepScreenOn();
     }
 
+    /** Light lock (main screen and craving): app controls only, no system pinning. */
     private void toggleLock() {
-        if (prefs.getBoolean(Prefs.LOCKED, false)) {
-            requestUnlock();
-        } else {
-            lockSession();
-        }
-    }
-
-    private void lockSession() {
-        prefs.edit().putBoolean(Prefs.LOCKED, true).apply();
-        if (!requestLockTask()) {
-            prefs.edit().putBoolean(Prefs.LOCKED, false).apply();
-        }
+        boolean locked = !prefs.getBoolean(Prefs.LOCKED, false);
+        prefs.edit().putBoolean(Prefs.LOCKED, locked).apply();
+        if (locked) stopLungsVibration();
         applyLock();
+        showLockHint(locked ? R.string.lock_on_hint : R.string.lock_off_hint);
+        Log.i("MainActivity", locked ? "lock on (app only)" : "lock off");
     }
 
-    private void requestUnlock() {
+    private void showLockHint(int textRes) {
+        try {
+            if (lockSnackbar != null) lockSnackbar.dismiss();
+            lockSnackbar = Snackbar.make(findViewById(R.id.rootFrame), textRes,
+                    Snackbar.LENGTH_LONG);
+            lockSnackbar.setDuration(4000);
+            lockSnackbar.setBackgroundTint(ContextCompat.getColor(this, R.color.surface));
+            lockSnackbar.setTextColor(ContextCompat.getColor(this, R.color.text));
+            lockSnackbar.show();
+        } catch (Exception e) {
+            Log.w("MainActivity", "lock hint failed: " + e);
+        }
+    }
+
+    private boolean canLungsVibrate() {
+        if (!prefs.getBoolean(Prefs.LUNGS_VIBRATE, false)) return false;
+        if (quietShown || cravingActive) return false;
+        int mode = prefs.getInt(Prefs.MODE, BreathService.MODE_FREE);
+        return mode == BreathService.MODE_FREE || mode == BreathService.MODE_SMOKE;
+    }
+
+    private void startLungsVibration() {
+        if (lungsVibrating) return;
+        if (vibrator == null) {
+            if (Build.VERSION.SDK_INT >= 31) {
+                VibratorManager vm = (VibratorManager) getSystemService(VIBRATOR_MANAGER_SERVICE);
+                if (vm != null) vibrator = vm.getDefaultVibrator();
+            } else {
+                vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+            }
+        }
+        if (vibrator == null || !vibrator.hasVibrator()) return;
+        try {
+            VibrationEffect effect;
+            if (vibrator.hasAmplitudeControl()) {
+                long[] timings = {1, 80, 80, 80, 5000};
+                int[] amps = {0, 35, 70, 105, 140};
+                effect = VibrationEffect.createWaveform(timings, amps, 4);
+            } else {
+                effect = VibrationEffect.createWaveform(new long[]{0, 1000}, 0);
+            }
+            vibrator.vibrate(effect);
+            lungsVibrating = true;
+            Log.i("MainActivity", "lungs vibration on");
+        } catch (Exception e) {
+            Log.w("MainActivity", "lungs vibration failed: " + e);
+        }
+    }
+
+    private void stopLungsVibration() {
+        if (!lungsVibrating) return;
+        lungsVibrating = false;
+        try {
+            if (vibrator != null) vibrator.cancel();
+        } catch (Exception ignored) {
+        }
+        Log.i("MainActivity", "lungs vibration off");
+    }
+
+    /** Quiet full-screen lock: own state + own icons; pins the screen like before. */
+    private void applyQuietLock() {
+        if (btnQuietLock == null) return;
+        boolean locked = prefs.getBoolean(Prefs.QUIET_LOCKED, false);
+        btnQuietLock.setImageResource(locked
+                ? R.drawable.ic_screen_lock : R.drawable.ic_screen_unlocked);
+        btnQuietLock.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(this,
+                locked ? R.color.accent : R.color.muted)));
+    }
+
+    private void toggleQuietLock() {
+        if (prefs.getBoolean(Prefs.QUIET_LOCKED, false)) {
+            requestQuietUnlock();
+        } else {
+            lockQuietSession();
+        }
+    }
+
+    private void lockQuietSession() {
+        stopLungsVibration();
+        uiHandler.removeCallbacks(quietLockOnHintRunnable);
+        quietLockAwaitingResult = true;
+        prefs.edit().putBoolean(Prefs.QUIET_LOCKED, true).apply();
+        if (!requestLockTask()) {
+            prefs.edit().putBoolean(Prefs.QUIET_LOCKED, false).apply();
+            quietLockAwaitingResult = false;
+            showLockHint(R.string.quiet_lock_failed_hint);
+        }
+        applyQuietLock();
+        applyKeepScreenOn();
+        Log.i("MainActivity", "quiet lock on (pinning)");
+    }
+
+    private void requestQuietUnlock() {
         KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
         if (isLockTaskActive() && km != null && km.isDeviceSecure()) {
             new MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.unlock_lock_title)
                     .setMessage(R.string.unlock_lock_message)
-                    .setPositiveButton(R.string.unlock_lock_confirm, (d, w) -> unlockSession())
+                    .setPositiveButton(R.string.unlock_lock_confirm, (d, w) -> unlockQuietSession())
                     .setNegativeButton(R.string.unlock_lock_stay, null)
                     .show();
         } else {
-            unlockSession();
+            unlockQuietSession();
         }
     }
 
-    private void unlockSession() {
-        prefs.edit().putBoolean(Prefs.LOCKED, false).apply();
+    private void unlockQuietSession() {
+        prefs.edit().putBoolean(Prefs.QUIET_LOCKED, false).apply();
         lockRequestPending = false;
+        quietLockAwaitingResult = false;
         stopLockGuardUntil = SystemClock.elapsedRealtime() + 2500L;
         uiHandler.removeCallbacks(lockPendingTimeoutRunnable);
         uiHandler.removeCallbacks(lockSyncRunnable);
+        uiHandler.removeCallbacks(quietLockOnHintRunnable);
         stopLockTaskSafely();
-        applyLock();
+        applyQuietLock();
+        applyKeepScreenOn();
+        showLockHint(R.string.quiet_lock_off_hint);
     }
 
     private boolean isLockTaskActive() {
@@ -665,35 +1168,45 @@ public class MainActivity extends AppCompatActivity
                 || state == ActivityManager.LOCK_TASK_MODE_PINNED;
     }
 
-    private void reconcileLockState() {
+    private void reconcileQuietLockState() {
         boolean active = isLockTaskActive();
         if (lockRequestPending && active) {
             lockRequestPending = false;
             uiHandler.removeCallbacks(lockPendingTimeoutRunnable);
+            if (quietLockAwaitingResult) {
+                quietLockAwaitingResult = false;
+                scheduleQuietLockOnHint();
+            }
         }
-        boolean locked = prefs.getBoolean(Prefs.LOCKED, false);
+        boolean locked = prefs.getBoolean(Prefs.QUIET_LOCKED, false);
         LockStatePolicy.Action action = LockStatePolicy.decide(
                 locked, active, lockRequestPending,
                 SystemClock.elapsedRealtime(), stopLockGuardUntil);
         if (action == LockStatePolicy.Action.CLEAR_LOCK) {
-            prefs.edit().putBoolean(Prefs.LOCKED, false).apply();
-            applyLock();
-            Log.i("MainActivity", "lock state cleared: app is not pinned in system");
+            prefs.edit().putBoolean(Prefs.QUIET_LOCKED, false).apply();
+            applyQuietLock();
+            applyKeepScreenOn();
+            Log.i("MainActivity", "quiet lock cleared: app is not pinned in system");
         } else if (action == LockStatePolicy.Action.RESTORE_LOCK) {
-            prefs.edit().putBoolean(Prefs.LOCKED, true).apply();
-            applyLock();
-            Log.i("MainActivity", "lock state restored: app is pinned in system");
+            prefs.edit().putBoolean(Prefs.QUIET_LOCKED, true).apply();
+            applyQuietLock();
+            applyKeepScreenOn();
+            Log.i("MainActivity", "quiet lock restored: app is pinned in system");
+            if (quietLockAwaitingResult) {
+                quietLockAwaitingResult = false;
+            }
+            scheduleQuietLockOnHint();
+        }
+        if (quietLockAwaitingResult && !lockRequestPending && !active && hasWindowFocus()) {
+            quietLockAwaitingResult = false;
+            showLockHint(R.string.quiet_lock_failed_hint);
+            Log.i("MainActivity", "quiet lock not confirmed: system pinning cancelled");
         }
     }
 
-    private void applyKeepScreenOn() {
-        boolean keep = prefs.getBoolean(Prefs.KEEP_SCREEN_ON, true)
-                || prefs.getBoolean(Prefs.LOCKED, false);
-        if (keep) {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        } else {
-            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        }
+    private void scheduleQuietLockOnHint() {
+        uiHandler.removeCallbacks(quietLockOnHintRunnable);
+        uiHandler.postDelayed(quietLockOnHintRunnable, 1800L);
     }
 
     private boolean requestLockTask() {
@@ -708,7 +1221,7 @@ public class MainActivity extends AppCompatActivity
             uiHandler.removeCallbacks(lockPendingTimeoutRunnable);
             uiHandler.postDelayed(lockPendingTimeoutRunnable, 3000L);
             startLockTask();
-            Log.i("MainActivity", "startLockTask requested");
+            Log.i("MainActivity", "startLockTask requested (quiet lock)");
             return true;
         } catch (Exception e) {
             lockRequestPending = false;
@@ -722,10 +1235,22 @@ public class MainActivity extends AppCompatActivity
         try {
             if (isLockTaskActive()) {
                 stopLockTask();
-                Log.i("MainActivity", "stopLockTask");
+                Log.i("MainActivity", "stopLockTask (quiet unlock)");
             }
         } catch (Exception e) {
             Log.w("MainActivity", "stopLockTask failed: " + e);
+        }
+    }
+
+    private void applyKeepScreenOn() {
+        boolean keep = prefs.getBoolean(Prefs.KEEP_SCREEN_ON, true)
+                || prefs.getBoolean(Prefs.LOCKED, false)
+                || prefs.getBoolean(Prefs.QUIET_LOCKED, false)
+                || cravingActive;
+        if (keep) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
     }
 
@@ -895,6 +1420,49 @@ public class MainActivity extends AppCompatActivity
         box.addView(group);
         box.addView(soundDesc);
 
+        MaterialSwitch swBreathMusic = new MaterialSwitch(this);
+        swBreathMusic.setText(R.string.settings_breath_music);
+        swBreathMusic.setTextSize(15);
+        swBreathMusic.setTextColor(ContextCompat.getColor(this, R.color.text));
+        swBreathMusic.setChecked(prefs.getBoolean(Prefs.BREATH_MUSIC, false));
+        LinearLayout.LayoutParams lpBreathMusic = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpBreathMusic.topMargin = Math.round(14 * d);
+        box.addView(swBreathMusic, lpBreathMusic);
+        swBreathMusic.setOnCheckedChangeListener((b, on) ->
+                prefs.edit().putBoolean(Prefs.BREATH_MUSIC, on).apply());
+        TextView breathMusicDesc = new TextView(this);
+        breathMusicDesc.setText(R.string.settings_breath_music_desc);
+        breathMusicDesc.setTextSize(13);
+        breathMusicDesc.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        breathMusicDesc.setLineSpacing(0f, 1.12f);
+        breathMusicDesc.setPadding(0, Math.round(3 * d), 0, 0);
+        box.addView(breathMusicDesc);
+
+        settingsCravingWordValue = new TextView(this);
+        settingsCravingWordValue.setText(getString(R.string.settings_craving_word, cravingWord()));
+        settingsCravingWordValue.setTextSize(14);
+        settingsCravingWordValue.setTextColor(ContextCompat.getColor(this, R.color.accent));
+        settingsCravingWordValue.setPadding(0, Math.round(12 * d), 0, 0);
+        settingsCravingWordValue.setOnClickListener(v -> showCravingWordDialog());
+        box.addView(settingsCravingWordValue);
+
+        TextView cravingTile = new TextView(this);
+        cravingTile.setText(R.string.settings_craving_tile);
+        cravingTile.setTextSize(14);
+        cravingTile.setTextColor(ContextCompat.getColor(this, R.color.accent));
+        cravingTile.setPadding(0, Math.round(12 * d), 0, 0);
+        cravingTile.setOnClickListener(v -> addCravingTile());
+        box.addView(cravingTile);
+
+        TextView widgetHint = new TextView(this);
+        widgetHint.setText(R.string.settings_craving_widget_hint);
+        widgetHint.setTextSize(12);
+        widgetHint.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        widgetHint.setLineSpacing(0f, 1.1f);
+        widgetHint.setPadding(0, Math.round(4 * d), 0, 0);
+        box.addView(widgetHint);
+
         MaterialSwitch swMantra = new MaterialSwitch(this);
         swMantra.setText(R.string.settings_mantra);
         swMantra.setTextSize(15);
@@ -942,6 +1510,27 @@ public class MainActivity extends AppCompatActivity
         hapticDesc.setLineSpacing(0f, 1.12f);
         hapticDesc.setPadding(0, Math.round(3 * d), 0, 0);
         box.addView(hapticDesc);
+
+        MaterialSwitch swLungs = new MaterialSwitch(this);
+        swLungs.setText(R.string.settings_lungs_vibrate);
+        swLungs.setTextSize(15);
+        swLungs.setTextColor(ContextCompat.getColor(this, R.color.text));
+        swLungs.setChecked(prefs.getBoolean(Prefs.LUNGS_VIBRATE, false));
+        LinearLayout.LayoutParams lpLungs = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpLungs.topMargin = Math.round(14 * d);
+        box.addView(swLungs, lpLungs);
+        swLungs.setOnCheckedChangeListener((b, on) -> {
+            prefs.edit().putBoolean(Prefs.LUNGS_VIBRATE, on).apply();
+            if (!on) stopLungsVibration();
+        });
+        TextView lungsDesc = new TextView(this);
+        lungsDesc.setText(R.string.settings_lungs_vibrate_desc);
+        lungsDesc.setTextSize(13);
+        lungsDesc.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        lungsDesc.setLineSpacing(0f, 1.12f);
+        lungsDesc.setPadding(0, Math.round(3 * d), 0, 0);
+        box.addView(lungsDesc);
 
         MaterialSwitch swKeep = new MaterialSwitch(this);
         swKeep.setText(R.string.settings_keep_screen_on);
@@ -1089,6 +1678,7 @@ public class MainActivity extends AppCompatActivity
             settingsWarnNotif = null;
             settingsWarnExact = null;
             settingsMantraValue = null;
+            settingsCravingWordValue = null;
         });
         settingsDialog = dlg;
         dlg.show();
@@ -1201,25 +1791,24 @@ public class MainActivity extends AppCompatActivity
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
         long sec;
         boolean approx = false;
-        String head;
+        int heroCount;
+        long smokeCycles = 0;
         if (mode == BreathService.MODE_SMOKE) {
-            int cig = todayCount(Prefs.SMOKE_COUNT_DATE, Prefs.SMOKE_COUNT_TODAY);
-            head = getResources().getQuantityString(R.plurals.cigarettes_today, cig, cig);
+            heroCount = todayCount(Prefs.SMOKE_COUNT_DATE, Prefs.SMOKE_COUNT_TODAY);
+            if (today.equals(prefs.getString(Prefs.SMOKE_CYCLES_DATE, ""))) {
+                smokeCycles = prefs.getInt(Prefs.SMOKE_CYCLES_TODAY, 0);
+            }
             if (today.equals(prefs.getString(Prefs.SMOKE_SEC_DATE, ""))) {
                 sec = prefs.getLong(Prefs.SMOKE_SEC_TODAY, 0L);
             } else {
-                long cycles;
-                if (today.equals(prefs.getString(Prefs.SMOKE_CYCLES_DATE, ""))) {
-                    cycles = prefs.getInt(Prefs.SMOKE_CYCLES_TODAY, 0);
-                } else {
-                    cycles = (long) cig * Prefs.smokeMin(prefs);
-                }
+                long cycles = smokeCycles > 0 ? smokeCycles
+                        : (long) heroCount * Prefs.smokeMin(prefs);
                 sec = cycles * cycleMs;
                 approx = cycles > 0;
             }
         } else {
             long cycles = todayCount(Prefs.FREE_CYCLES_DATE, Prefs.FREE_CYCLES_TODAY);
-            head = getResources().getQuantityString(R.plurals.cycles_today, (int) cycles, (int) cycles);
+            heroCount = (int) cycles;
             if (today.equals(prefs.getString(Prefs.FREE_SEC_DATE, ""))) {
                 sec = prefs.getLong(Prefs.FREE_SEC_TODAY, 0L);
             } else {
@@ -1229,13 +1818,62 @@ public class MainActivity extends AppCompatActivity
         }
         long seconds = Math.round(sec / 1000.0);
         long minutes = Math.round(seconds / 60.0);
-        String total = getString(R.string.today_time_total, minutes, minutes / 60, minutes % 60);
-        String msg = head + "\n" + (approx ? "≈ " : "") + seconds + " с · " + total;
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.today_time_title)
-                .setMessage(msg)
-                .setPositiveButton(R.string.close, null)
-                .show();
+
+        BottomSheetDialog dlg = new BottomSheetDialog(this);
+        View v = getLayoutInflater().inflate(R.layout.sheet_today, null);
+        ViewCompat.setOnApplyWindowInsetsListener(v, (view, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            view.setPadding(view.getPaddingLeft(), view.getPaddingTop(),
+                    view.getPaddingRight(), bars.bottom);
+            return insets;
+        });
+        TextView title = v.findViewById(R.id.todaySheetTitle);
+        TextView hero = v.findViewById(R.id.todayHero);
+        TextView heroUnit = v.findViewById(R.id.todayHeroUnit);
+        TextView timeValue = v.findViewById(R.id.todayTimeValue);
+        TextView timeSub = v.findViewById(R.id.todayTimeSub);
+        TextView approxNote = v.findViewById(R.id.todayApproxNote);
+        TextView smokeExtra = v.findViewById(R.id.todaySmokeCycles);
+
+        android.graphics.Typeface loraSemi = androidx.core.content.res.ResourcesCompat
+                .getFont(this, R.font.lora_semibold);
+        android.graphics.Typeface loraMed = androidx.core.content.res.ResourcesCompat
+                .getFont(this, R.font.lora_medium);
+        if (loraSemi != null) title.setTypeface(loraSemi);
+        if (loraMed != null) {
+            hero.setTypeface(loraMed);
+            timeValue.setTypeface(loraMed);
+        }
+
+        hero.setText(formatCount(heroCount));
+        boolean smoke = mode == BreathService.MODE_SMOKE;
+        heroUnit.setText(getResources().getQuantityString(
+                smoke ? R.plurals.cigarettes_unit : R.plurals.cycles_unit, heroCount));
+        timeValue.setText((approx ? "≈ " : "") + formatMinutes(minutes));
+        timeSub.setText(getResources().getQuantityString(R.plurals.minutes_count,
+                (int) Math.min(minutes, Integer.MAX_VALUE), formatCount(minutes)));
+        approxNote.setVisibility(approx ? View.VISIBLE : View.GONE);
+        if (smoke && smokeCycles > 0) {
+            smokeExtra.setText(getString(R.string.today_smoke_cycles, formatCount(smokeCycles)));
+            smokeExtra.setVisibility(View.VISIBLE);
+        } else {
+            smokeExtra.setVisibility(View.GONE);
+        }
+        v.findViewById(R.id.btnTodayClose).setOnClickListener(x -> dlg.dismiss());
+        dlg.setContentView(v);
+        dlg.show();
+    }
+
+    private static String formatCount(long n) {
+        return String.format(Locale.US, "%,d", n).replace(',', '\u00A0');
+    }
+
+    private static String formatMinutes(long minutes) {
+        long h = minutes / 60;
+        long m = minutes % 60;
+        if (h > 0 && m > 0) return h + " ч " + m + " мин";
+        if (h > 0) return h + " ч";
+        return m + " мин";
     }
 
     private void showAboutDialog() {
@@ -1385,7 +2023,8 @@ public class MainActivity extends AppCompatActivity
                     gapSlider.setValue(Prefs.DEFAULT_GAP_SEC);
                     minSlider.setValue(Prefs.DEFAULT_SMOKE_MIN);
                     maxSlider.setValue(Prefs.DEFAULT_SMOKE_MAX);
-                    Log.i("BreathService", "smoker reset defaults gap=5 min=10 max=16");
+                    Log.i("BreathService", "smoker reset defaults gap=" + Prefs.DEFAULT_GAP_SEC
+                            + " min=" + Prefs.DEFAULT_SMOKE_MIN + " max=" + Prefs.DEFAULT_SMOKE_MAX);
                 }));
         dlg.show();
         refreshUi();
@@ -1622,8 +2261,767 @@ public class MainActivity extends AppCompatActivity
         syncMantra(activeBreath);
     }
 
+    private static String fmtCravingTime(long ms) {
+        long sec = Math.max(0L, Math.round(ms / 1000.0));
+        return String.format(Locale.US, "%d:%02d", sec / 60, sec % 60);
+    }
+
+    private void beginCravingSession() {
+        if (cravingActive) {
+            if (cravingStage == 1) {
+                // Result screen is open: finish it and start a fresh wave.
+                closeCraving();
+                uiHandler.postDelayed(this::beginCravingSession, 280);
+            }
+            return;
+        }
+        if (!resumed) {
+            uiHandler.postDelayed(this::beginCravingSession, 250);
+            return;
+        }
+        int mode = prefs.getInt(Prefs.MODE, BreathService.MODE_FREE);
+        if (mode == BreathService.MODE_SMOKE) {
+            int st = effectiveSmokeState();
+            if (st == BreathService.SMOKE_COUNTDOWN || st == BreathService.SMOKE_RUNNING) {
+                Toast.makeText(this, R.string.craving_busy_smoke, Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
+        if (quietShown) exitQuietMode();
+        stopLungsVibration();
+        cravingPrevBreathOn = prefs.getBoolean(Prefs.BREATH_ON, false);
+        prefs.edit().putBoolean(Prefs.BREATH_ON, true).apply();
+        BreathService.sync(this);
+        cravingActive = true;
+        cravingStage = 0;
+        cravingStartEl = SystemClock.elapsedRealtime();
+        prefs.edit()
+                .putBoolean(Prefs.CRAVING_ACTIVE, true)
+                .putLong(Prefs.CRAVING_START_EL, cravingStartEl)
+                .putBoolean(Prefs.CRAVING_PREV_BREATH_ON, cravingPrevBreathOn)
+                .apply();
+        cravingRunBox.setVisibility(View.VISIBLE);
+        cravingDoneBox.setVisibility(View.GONE);
+        cravingStageView.setText(R.string.craving_stage_rise);
+        cravingTimerView.setText(fmtCravingTime(CRAVING_DURATION_MS));
+        cravingPhaseView.setText(R.string.craving_phase);
+        buildCravingTips();
+        cravingEyebrow.setText(getString(R.string.craving_eyebrow_with_word,
+                cravingWord().toUpperCase(Locale.getDefault())));
+        updateCravingPlanReminder();
+        cravingStageIdx = -1;
+        tipPlanIdx = -1;
+        tipIndex = -1;
+        tipSlotStartMs = -1L;
+        updateCravingUi();
+        tipTimer.start(cravingStartEl, CRAVING_DURATION_MS);
+        cravingWave.start(cravingStartEl, CRAVING_DURATION_MS);
+        cravingOverlay.animate().cancel();
+        if (cravingOverlay.getVisibility() != View.VISIBLE) {
+            cravingOverlay.setVisibility(View.VISIBLE);
+            cravingOverlay.setAlpha(0f);
+        }
+        cravingOverlay.animate().alpha(1f).setDuration(300).start();
+        applyKeepScreenOn();
+        refreshUi();
+        Log.i("BreathService", "craving start");
+    }
+
+    private void updateCravingUi() {
+        if (!cravingActive || cravingStage != 0) return;
+        long elapsed = SystemClock.elapsedRealtime() - cravingStartEl;
+        long rem = CRAVING_DURATION_MS - elapsed;
+        if (rem <= 0L) {
+            cravingTimerView.setText(fmtCravingTime(0));
+            showCravingDone();
+            return;
+        }
+        cravingTimerView.setText(fmtCravingTime(rem));
+        float p = Math.max(0f, Math.min(1f, elapsed / (float) CRAVING_DURATION_MS));
+        int stageIdx = p < 0.25f ? 0 : (p < 0.5f ? 1 : (p < 0.75f ? 2 : 3));
+        int stageRes = CRAVING_STAGE_TEXT[stageIdx];
+        if (!(cravingStageView.getTag() instanceof Integer)
+                || (Integer) cravingStageView.getTag() != stageRes) {
+            cravingStageView.setTag(stageRes);
+            cravingStageView.setText(stageRes);
+        }
+        if (prefs.getBoolean(Prefs.BREATH_ON, false)) {
+            String phase = currentPhase(Rhythms.activeRhythm(prefs));
+            if (!phase.equals(cravingPhaseView.getText().toString())) {
+                cravingPhaseView.setText(phase);
+            }
+        }
+        updateCravingTip(stageIdx, elapsed);
+    }
+
+    /**
+     * Wave schedule: four equal stages of 45 s, three 15 s slots in each.
+     * "Истинная" (plan) follows the wave clock: tips 1..12, one per slot, all done by 3:00.
+     * Auto-change moves +1 from the tip actually shown, or follows the new plan when on truth.
+     */
+    private void updateCravingTip(int stageIdx, long elapsed) {
+        int start = cravingTipGroupStart[stageIdx];
+        int cnt = cravingTipGroupCount[stageIdx];
+        long stageStartMs = Math.round(CRAVING_STAGE_BOUNDS[stageIdx] * CRAVING_DURATION_MS);
+        long stageElapsed = Math.max(0L, elapsed - stageStartMs);
+        int slot = (int) (stageElapsed / CRAVING_TIP_MS);
+        int planIdx = start + (cnt > 0 ? slot % cnt : 0);
+        long slotStartMs = stageStartMs + (long) slot * CRAVING_TIP_MS;
+        int total = cravingTips.length;
+
+        if (tipSlotStartMs < 0L) {
+            cravingStageIdx = stageIdx;
+            tipPlanIdx = planIdx;
+            tipSlotStartMs = slotStartMs;
+            tipIndex = -1;
+            showTip(planIdx, 0);
+        } else if (slotStartMs != tipSlotStartMs) {
+            boolean wasOnTruth = tipIndex == tipPlanIdx;
+            cravingStageIdx = stageIdx;
+            tipPlanIdx = planIdx;
+            tipSlotStartMs = slotStartMs;
+            int next = wasOnTruth ? planIdx : (tipIndex + 1) % total;
+            showTip(next, 1);
+            Log.i("BreathService", "craving tip auto idx=" + next + " plan=" + planIdx
+                    + (wasOnTruth ? " truth" : " plus1"));
+        }
+
+        String text;
+        if (tipIndex == tipPlanIdx) {
+            text = getString(R.string.craving_tip_counter_solo, tipIndex + 1, total);
+        } else {
+            text = getString(R.string.craving_tip_counter_dual,
+                    tipIndex + 1, total, tipPlanIdx + 1, total);
+        }
+        if (!text.contentEquals(tvTipCounter.getText())) tvTipCounter.setText(text);
+        tipTimer.invalidate();
+    }
+
+    private static final int[] CRAVING_STAGE_TEXT = {
+            R.string.craving_stage_rise, R.string.craving_stage_peak,
+            R.string.craving_stage_fall, R.string.craving_stage_end
+    };
+
+    private String cravingWord() {
+        String w = prefs.getString(Prefs.CRAVING_WORD, "");
+        if (w != null) w = w.trim().replaceAll("\\s+", " ");
+        if (w == null || w.isEmpty()) w = getString(R.string.craving_word_default);
+        return w;
+    }
+
+    private static String capitalizeFirst(String s) {
+        if (s == null || s.isEmpty()) return "";
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    private void buildCravingTips() {
+        int[] arrays = {R.array.craving_tips_rise, R.array.craving_tips_peak,
+                R.array.craving_tips_fall, R.array.craving_tips_end};
+        List<String> flat = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            String[] group = getResources().getStringArray(arrays[i]);
+            cravingTipGroupStart[i] = flat.size();
+            cravingTipGroupCount[i] = group.length;
+            Collections.addAll(flat, group);
+        }
+        cravingTips = flat.toArray(new String[0]);
+    }
+
+    private void updateCravingWordLabel() {
+        if (settingsCravingWordValue != null) {
+            settingsCravingWordValue.setText(getString(R.string.settings_craving_word, cravingWord()));
+        }
+    }
+
+    /** Offers to add the "Тяга" tile to Quick Settings (Android 13+), else shows a short hint. */
+    private void addCravingTile() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                StatusBarManager sbm = getSystemService(StatusBarManager.class);
+                if (sbm != null) {
+                    sbm.requestAddTileService(CravingTileService.componentName(this),
+                            getString(R.string.craving_button),
+                            Icon.createWithResource(this, R.drawable.ic_waves),
+                            getMainExecutor(),
+                            result -> {
+                                int msg;
+                                if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) {
+                                    msg = R.string.tile_added;
+                                } else if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                                    msg = R.string.tile_already;
+                                } else {
+                                    msg = R.string.tile_failed;
+                                }
+                                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+                                Log.i("BreathService", "tile request result=" + result);
+                            });
+                    return;
+                }
+            } catch (Exception e) {
+                Log.w("MainActivity", "add tile: " + e);
+            }
+        }
+        Toast.makeText(this, R.string.tile_manual_hint, Toast.LENGTH_LONG).show();
+    }
+
+    private void showCravingWordDialog() {
+        float d = getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Math.round(24 * d), Math.round(8 * d), Math.round(24 * d), Math.round(4 * d));
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setTextSize(16);
+        input.setTextColor(ContextCompat.getColor(this, R.color.text));
+        input.setHintTextColor(ContextCompat.getColor(this, R.color.muted));
+        input.setHint(R.string.craving_word_hint);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(20)});
+        input.setText(cravingWord());
+        input.setSelection(input.getText().length());
+        box.addView(input);
+        TextView hint = new TextView(this);
+        hint.setText(R.string.craving_word_hint_long);
+        hint.setTextSize(12);
+        hint.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        hint.setLineSpacing(0f, 1.12f);
+        hint.setPadding(0, Math.round(6 * d), 0, 0);
+        box.addView(hint);
+        AlertDialog dlg = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.craving_word_title)
+                .setView(box)
+                .setPositiveButton(R.string.mantra_save, null)
+                .setNeutralButton(R.string.reset_defaults, null)
+                .setNegativeButton(R.string.mantra_cancel, null)
+                .create();
+        dlg.setOnShowListener(x -> {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String raw = input.getText().toString().trim().replaceAll("\\s+", " ");
+                String def = getString(R.string.craving_word_default);
+                if (raw.isEmpty() || raw.equalsIgnoreCase(def)) {
+                    prefs.edit().remove(Prefs.CRAVING_WORD).apply();
+                } else {
+                    prefs.edit().putString(Prefs.CRAVING_WORD, raw).apply();
+                }
+                updateCravingWordLabel();
+                dlg.dismiss();
+            });
+            dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                prefs.edit().remove(Prefs.CRAVING_WORD).apply();
+                updateCravingWordLabel();
+                Toast.makeText(this, R.string.craving_word_reset_done, Toast.LENGTH_SHORT).show();
+                dlg.dismiss();
+            });
+        });
+        dlg.show();
+    }
+
+    private void manualTip(int dir) {
+        if (!cravingActive || cravingStage != 0 || cravingTips == null || cravingTips.length == 0) return;
+        showTip(tipIndex + dir, dir);
+        updateCravingUi();
+    }
+
+    private void showTip(int index, int dir) {
+        if (cravingTips == null || cravingTips.length == 0) return;
+        int n = ((index % cravingTips.length) + cravingTips.length) % cravingTips.length;
+        if (n == tipIndex && dir == 0 && tvTip.getText() != null && tvTip.getText().length() > 0) {
+            return;
+        }
+        tipIndex = n;
+        final String text = cravingTips[n];
+        Log.i("BreathService", "craving tip idx=" + n + " dir=" + dir);
+        tvTip.animate().cancel();
+        if (dir == 0) {
+            tvTip.setText(text);
+            tvTip.setAlpha(1f);
+            tvTip.setTranslationX(0f);
+            return;
+        }
+        float shift = 14f * getResources().getDisplayMetrics().density;
+        tvTip.animate().alpha(0f).translationX(-dir * shift).setDuration(110)
+                .withEndAction(() -> {
+                    tvTip.setText(text);
+                    tvTip.setTranslationX(dir * shift);
+                    tvTip.setAlpha(0f);
+                    tvTip.animate().alpha(1f).translationX(0f).setDuration(160).start();
+                }).start();
+    }
+
+    private void showCravingDone() {
+        cravingStage = 1;
+        cravingWave.stop();
+        tipTimer.stop();
+        cravingRunBox.setVisibility(View.GONE);
+        cravingDoneBox.setVisibility(View.VISIBLE);
+        updateCravingPlanRow();
+        cravingPlanRow.setVisibility(View.VISIBLE);
+        btnCravingDone.setVisibility(View.VISIBLE);
+        btnCravingAgain.setVisibility(View.VISIBLE);
+        Log.i("BreathService", "craving done");
+    }
+
+    private static String normalizePlanKey(String raw) {
+        return Prefs.normalizePlanKey(raw);
+    }
+
+    private String planLabelForKey(String key) {
+        if (key == null) return "";
+        if (key.startsWith("custom:")) return key.substring(7);
+        for (int i = 0; i < CRAVING_PLAN_KEYS.length; i++) {
+            if (CRAVING_PLAN_KEYS[i].equals(key)) return getString(CRAVING_PLAN_LABEL_RES[i]);
+        }
+        return key;
+    }
+
+    private static String lowerFirst(String s) {
+        if (s == null || s.isEmpty()) return "";
+        return Character.toLowerCase(s.charAt(0)) + s.substring(1);
+    }
+
+    private void updateCravingPlanRow() {
+        if (cravingPlanRow == null) return;
+        String active = normalizePlanKey(prefs.getString(Prefs.CRAVING_PLAN, ""));
+        if (active.isEmpty()) {
+            cravingPlanRow.setText(R.string.craving_plan_row_empty);
+        } else {
+            cravingPlanRow.setText(getString(R.string.craving_plan_row_existing,
+                    lowerFirst(planLabelForKey(active))));
+        }
+    }
+
+    private void updateCravingPlanReminder() {
+        String active = normalizePlanKey(prefs.getString(Prefs.CRAVING_PLAN, ""));
+        planOnceShownThisSession = false;
+        planShownAtStartKey = "";
+        if (!active.isEmpty()) {
+            String scope = prefs.getString(Prefs.CRAVING_PLAN_SCOPE, "keep");
+            if ("once".equals(scope)) {
+                planOnceShownThisSession = true;
+                planShownAtStartKey = active;
+                Log.i("BreathService", "craving plan shown once key=" + active);
+            }
+        }
+        prefs.edit()
+                .putBoolean(Prefs.CRAVING_PLAN_ONCE, planOnceShownThisSession)
+                .putString(Prefs.CRAVING_PLAN_SHOWN_KEY, planShownAtStartKey)
+                .apply();
+        refreshCravingPlanReminderLabel();
+    }
+
+    private void refreshCravingPlanReminderLabel() {
+        if (cravingPlanReminder == null) return;
+        String active = normalizePlanKey(prefs.getString(Prefs.CRAVING_PLAN, ""));
+        if (active.isEmpty()) {
+            cravingPlanReminder.setText(R.string.craving_plan_row_empty);
+            cravingPlanReminder.setTextColor(ContextCompat.getColor(this, R.color.muted));
+        } else {
+            cravingPlanReminder.setText(getString(R.string.craving_plan_reminder,
+                    lowerFirst(planLabelForKey(active))));
+            cravingPlanReminder.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        }
+        cravingPlanReminder.setVisibility(View.VISIBLE);
+    }
+
+    private Chip[] presetPlanChips() {
+        return new Chip[]{planChipBreath, planChipCraving, planChipWater, planChipDistract};
+    }
+
+    private List<Chip> allPlanChips() {
+        List<Chip> out = new ArrayList<>();
+        Collections.addAll(out, presetPlanChips());
+        out.addAll(planCustomChips);
+        return out;
+    }
+
+    private void stylePlanChip(Chip chip) {
+        int accent = ContextCompat.getColor(this, R.color.accent);
+        int surface = ContextCompat.getColor(this, R.color.surface);
+        int strokeC = ContextCompat.getColor(this, R.color.stroke);
+        int textC = ContextCompat.getColor(this, R.color.text);
+        int bgC = ContextCompat.getColor(this, R.color.bg);
+        chip.setCheckable(true);
+        chip.setCheckedIconResource(R.drawable.ic_check);
+        chip.setCheckedIconVisible(true);
+        chip.setChipBackgroundColor(new ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{accent, surface}));
+        chip.setTextColor(new ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{bgC, textC}));
+        chip.setChipStrokeColor(new ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{accent, strokeC}));
+        chip.setChipStrokeWidth(Math.max(1f, getResources().getDisplayMetrics().density));
+        ColorStateList iconTint = new ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{bgC, textC});
+        chip.setCheckedIconTint(iconTint);
+        chip.setChipIconTint(iconTint);
+    }
+
+    private void bindPlanChoiceChip(Chip chip) {
+        chip.setOnCheckedChangeListener((b, on) -> {
+            if (planSheetLoading) return;
+            String tag = String.valueOf(chip.getTag());
+            if (on) {
+                planSelectedKey = tag;
+                syncPlanSelection();
+            } else if (tag.equals(planSelectedKey)) {
+                planSelectedKey = null;
+            }
+            Log.i("BreathService", "craving plan select=" + planSelectedKey);
+        });
+    }
+
+    private void syncPlanSelection() {
+        if (planSheetLoading) return;
+        planSheetLoading = true;
+        for (Chip c : allPlanChips()) {
+            c.setChecked(String.valueOf(c.getTag()).equals(planSelectedKey));
+        }
+        planSheetLoading = false;
+    }
+
+    private void bindScopeChip(Chip chip, String scope) {
+        chip.setOnCheckedChangeListener((b, on) -> {
+            if (planSheetLoading) return;
+            if (on) {
+                planSelectedScope = scope;
+                syncScopeSelection();
+                Log.i("BreathService", "craving plan scope=" + scope);
+            }
+        });
+    }
+
+    private void syncScopeSelection() {
+        if (planSheetLoading) return;
+        planSheetLoading = true;
+        planChipOnce.setChecked("once".equals(planSelectedScope));
+        planChipKeep.setChecked("keep".equals(planSelectedScope));
+        planSheetLoading = false;
+    }
+
+    private List<String> readCustomPlans() {
+        List<String> out = new ArrayList<>();
+        String raw = prefs.getString(Prefs.CRAVING_PLAN_CUSTOM, "");
+        if (raw == null) return out;
+        for (String line : raw.split("\n")) {
+            String s = line.trim();
+            if (!s.isEmpty() && !out.contains(s)) out.add(s);
+        }
+        return out;
+    }
+
+    private void writeCustomPlans(List<String> list) {
+        StringBuilder sb = new StringBuilder();
+        for (String s : list) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(s);
+        }
+        prefs.edit().putString(Prefs.CRAVING_PLAN_CUSTOM, sb.toString()).apply();
+    }
+
+    private void rebuildCustomPlanChips() {
+        if (planCustomGroup == null) return;
+        planCustomGroup.removeAllViews();
+        planCustomChips.clear();
+        List<String> shown = new ArrayList<>(readCustomPlans());
+        if (planSelectedKey != null && planSelectedKey.startsWith("custom:")) {
+            String t = planSelectedKey.substring(7);
+            if (!shown.contains(t)) shown.add(t);
+        }
+        for (String text : shown) {
+            Chip chip = (Chip) getLayoutInflater().inflate(
+                    R.layout.item_plan_chip, planCustomGroup, false);
+            chip.setId(View.generateViewId());
+            chip.setText(text);
+            chip.setTag("custom:" + text);
+            stylePlanChip(chip);
+            bindPlanChoiceChip(chip);
+            final String customText = text;
+            chip.setOnLongClickListener(v -> {
+                confirmDeleteCustomPlan(customText);
+                return true;
+            });
+            planCustomGroup.addView(chip);
+            planCustomChips.add(chip);
+        }
+        boolean has = !planCustomChips.isEmpty();
+        planMyTitle.setVisibility(has ? View.VISIBLE : View.GONE);
+        planCustomGroup.setVisibility(has ? View.VISIBLE : View.GONE);
+    }
+
+    private void confirmDeleteCustomPlan(String text) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.craving_plan_delete_title)
+                .setMessage(getString(R.string.craving_plan_delete_msg, text))
+                .setPositiveButton(R.string.craving_plan_delete_yes, (d, w) -> {
+                    List<String> saved = readCustomPlans();
+                    saved.remove(text);
+                    writeCustomPlans(saved);
+                    String key = "custom:" + text;
+                    boolean activeRemoved = key.equals(normalizePlanKey(
+                            prefs.getString(Prefs.CRAVING_PLAN, "")));
+                    if (activeRemoved) {
+                        prefs.edit().remove(Prefs.CRAVING_PLAN)
+                                .remove(Prefs.CRAVING_PLAN_SCOPE).apply();
+                        updateCravingPlanRow();
+                        refreshCravingPlanReminderLabel();
+                    }
+                    if (key.equals(planSelectedKey)) planSelectedKey = null;
+                    rebuildCustomPlanChips();
+                    syncPlanSelection();
+                    if (btnPlanRemove != null) {
+                        btnPlanRemove.setVisibility(
+                                normalizePlanKey(prefs.getString(Prefs.CRAVING_PLAN, "")).isEmpty()
+                                ? View.GONE : View.VISIBLE);
+                    }
+                    Log.i("BreathService", "craving plan custom delete=" + text);
+                })
+                .setNegativeButton(R.string.mantra_cancel, null)
+                .show();
+    }
+
+    private void showAddCustomPlanDialog() {
+        float d = getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Math.round(24 * d), Math.round(8 * d), Math.round(24 * d), Math.round(4 * d));
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setTextSize(16);
+        input.setTextColor(ContextCompat.getColor(this, R.color.text));
+        input.setHintTextColor(ContextCompat.getColor(this, R.color.muted));
+        input.setHint(R.string.craving_plan_custom_hint);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
+        box.addView(input);
+        TextView hint = new TextView(this);
+        hint.setText(R.string.craving_plan_custom_hint_long);
+        hint.setTextSize(14);
+        hint.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        hint.setLineSpacing(0f, 1.12f);
+        hint.setPadding(0, Math.round(6 * d), 0, 0);
+        box.addView(hint);
+        MaterialSwitch saveSwitch = new MaterialSwitch(this);
+        saveSwitch.setText(R.string.craving_plan_custom_save_list);
+        saveSwitch.setTextSize(15);
+        saveSwitch.setTextColor(ContextCompat.getColor(this, R.color.text));
+        saveSwitch.setChecked(false);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = Math.round(14 * d);
+        box.addView(saveSwitch, slp);
+        AlertDialog dlg = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.craving_plan_custom_dialog_title)
+                .setView(box)
+                .setPositiveButton(R.string.craving_plan_custom_add, null)
+                .setNegativeButton(R.string.mantra_cancel, null)
+                .create();
+        dlg.setOnShowListener(x -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String text = input.getText().toString().trim().replaceAll("\\s+", " ");
+            if (text.isEmpty()) {
+                Toast.makeText(this, R.string.craving_plan_custom_empty, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            List<String> saved = readCustomPlans();
+            String existing = null;
+            for (String s : saved) {
+                if (s.equalsIgnoreCase(text)) {
+                    existing = s;
+                    break;
+                }
+            }
+            if (existing != null) {
+                planSelectedKey = "custom:" + existing;
+            } else if (saveSwitch.isChecked()) {
+                if (saved.size() >= 8) {
+                    Toast.makeText(this, R.string.craving_plan_custom_limit,
+                            Toast.LENGTH_LONG).show();
+                    planSelectedKey = "custom:" + text;
+                } else {
+                    saved.add(text);
+                    writeCustomPlans(saved);
+                    planSelectedKey = "custom:" + text;
+                    Log.i("BreathService", "craving plan custom save=" + text);
+                }
+            } else {
+                planSelectedKey = "custom:" + text;
+            }
+            Log.i("BreathService", "craving plan select=" + planSelectedKey);
+            rebuildCustomPlanChips();
+            syncPlanSelection();
+            dlg.dismiss();
+        }));
+        dlg.show();
+    }
+
+    private void showPlanSheet() {
+        if (!cravingActive || (cravingStage != 0 && cravingStage != 1)) return;
+        if (planSheet != null) {
+            planSheet.dismiss();
+            planSheet = null;
+        }
+        View content = getLayoutInflater().inflate(R.layout.sheet_craving_plan, null);
+        planSheetTitle = content.findViewById(R.id.planSheetTitle);
+        planMyTitle = content.findViewById(R.id.planMyTitle);
+        planCustomGroup = content.findViewById(R.id.planCustomGroup);
+        planChipBreath = content.findViewById(R.id.planChipBreath);
+        planChipCraving = content.findViewById(R.id.planChipCraving);
+        planChipWater = content.findViewById(R.id.planChipWater);
+        planChipDistract = content.findViewById(R.id.planChipDistract);
+        planChipOnce = content.findViewById(R.id.planChipOnce);
+        planChipKeep = content.findViewById(R.id.planChipKeep);
+        btnPlanSave = content.findViewById(R.id.btnPlanSave);
+        btnPlanRemove = content.findViewById(R.id.btnPlanRemove);
+        MaterialButton btnPlanAddCustom = content.findViewById(R.id.btnPlanAddCustom);
+        android.graphics.Typeface lora = androidx.core.content.res.ResourcesCompat
+                .getFont(this, R.font.lora_semibold);
+        if (lora != null) planSheetTitle.setTypeface(lora);
+        planChipBreath.setTag("breath");
+        planChipCraving.setTag("craving");
+        planChipWater.setTag("water");
+        planChipDistract.setTag("distract");
+        for (Chip c : presetPlanChips()) {
+            stylePlanChip(c);
+            bindPlanChoiceChip(c);
+        }
+        stylePlanChip(planChipOnce);
+        stylePlanChip(planChipKeep);
+        bindScopeChip(planChipOnce, "once");
+        bindScopeChip(planChipKeep, "keep");
+        btnPlanAddCustom.setOnClickListener(v -> showAddCustomPlanDialog());
+        btnPlanSave.setOnClickListener(v -> savePlanFromSheet());
+        btnPlanRemove.setOnClickListener(v -> removePlanFromSheet());
+
+        planCustomChips.clear();
+        String active = normalizePlanKey(prefs.getString(Prefs.CRAVING_PLAN, ""));
+        planSelectedKey = active.isEmpty() ? null : active;
+        boolean hasScope = prefs.contains(Prefs.CRAVING_PLAN_SCOPE);
+        planSelectedScope = hasScope
+                ? prefs.getString(Prefs.CRAVING_PLAN_SCOPE, "once")
+                : (active.isEmpty() ? "once" : "keep");
+        if (!"keep".equals(planSelectedScope)) planSelectedScope = "once";
+        btnPlanRemove.setVisibility(active.isEmpty() ? View.GONE : View.VISIBLE);
+        rebuildCustomPlanChips();
+        syncPlanSelection();
+        syncScopeSelection();
+
+        planSheet = new BottomSheetDialog(this);
+        planSheet.setContentView(content);
+        planSheet.setOnDismissListener(d -> {
+            if (planSheet == d) planSheet = null;
+        });
+        planSheet.show();
+    }
+
+    private void savePlanFromSheet() {
+        if (planSelectedKey == null || planSelectedKey.isEmpty()) {
+            prefs.edit().remove(Prefs.CRAVING_PLAN).remove(Prefs.CRAVING_PLAN_SCOPE).apply();
+            Log.i("BreathService", "craving plan removed");
+        } else {
+            String scope = "keep".equals(planSelectedScope) ? "keep" : "once";
+            prefs.edit().putString(Prefs.CRAVING_PLAN, planSelectedKey)
+                    .putString(Prefs.CRAVING_PLAN_SCOPE, scope).apply();
+            Log.i("BreathService", "craving plan saved key=" + planSelectedKey + " scope=" + scope);
+        }
+        updateCravingPlanRow();
+        refreshCravingPlanReminderLabel();
+        if (planSheet != null) planSheet.dismiss();
+    }
+
+    private void removePlanFromSheet() {
+        prefs.edit().remove(Prefs.CRAVING_PLAN).remove(Prefs.CRAVING_PLAN_SCOPE).apply();
+        planSelectedKey = null;
+        Log.i("BreathService", "craving plan removed");
+        updateCravingPlanRow();
+        refreshCravingPlanReminderLabel();
+        if (planSheet != null) planSheet.dismiss();
+    }
+
+    private void abortCraving() {
+        if (!cravingActive) return;
+        Log.i("BreathService", "craving abort");
+        closeCraving();
+    }
+
+    private void closeCraving() {
+        if (!cravingActive) return;
+        if (planOnceShownThisSession && !planShownAtStartKey.isEmpty()
+                && planShownAtStartKey.equals(normalizePlanKey(
+                        prefs.getString(Prefs.CRAVING_PLAN, "")))) {
+            prefs.edit().remove(Prefs.CRAVING_PLAN).remove(Prefs.CRAVING_PLAN_SCOPE).apply();
+            Log.i("BreathService", "craving plan once cleared");
+        }
+        planOnceShownThisSession = false;
+        planShownAtStartKey = "";
+        cravingActive = false;
+        cravingStage = 0;
+        Prefs.clearCraving(prefs);
+        cravingDoneBox.setVisibility(View.GONE);
+        cravingWave.stop();
+        tipTimer.stop();
+        tvTip.animate().cancel();
+        cravingOverlay.animate().cancel();
+        cravingOverlay.animate().alpha(0f).setDuration(220).withEndAction(() -> {
+            if (!cravingActive) cravingOverlay.setVisibility(View.GONE);
+        }).start();
+        if (!cravingPrevBreathOn) {
+            prefs.edit().putBoolean(Prefs.BREATH_ON, false).apply();
+            BreathService.sync(this);
+        }
+        applyKeepScreenOn();
+        refreshUi();
+    }
+
+    /** Restores a running (or finished) wave after activity/process recreation. */
+    private void restoreCravingIfNeeded() {
+        if (cravingActive) {
+            if (!prefs.getBoolean(Prefs.CRAVING_ACTIVE, false)) closeCraving();
+            return;
+        }
+        if (!prefs.getBoolean(Prefs.CRAVING_ACTIVE, false)) return;
+        long startEl = prefs.getLong(Prefs.CRAVING_START_EL, 0L);
+        long now = SystemClock.elapsedRealtime();
+        if (startEl <= 0L || now < startEl) {
+            Prefs.clearCraving(prefs);
+            return;
+        }
+        long elapsed = now - startEl;
+        cravingPrevBreathOn = prefs.getBoolean(Prefs.CRAVING_PREV_BREATH_ON, false);
+        planOnceShownThisSession = prefs.getBoolean(Prefs.CRAVING_PLAN_ONCE, false);
+        planShownAtStartKey = prefs.getString(Prefs.CRAVING_PLAN_SHOWN_KEY, "");
+        cravingActive = true;
+        cravingStage = 0;
+        cravingStartEl = startEl;
+        cravingRunBox.setVisibility(View.VISIBLE);
+        cravingDoneBox.setVisibility(View.GONE);
+        cravingStageView.setText(R.string.craving_stage_rise);
+        cravingTimerView.setText(fmtCravingTime(CRAVING_DURATION_MS));
+        cravingPhaseView.setText(R.string.craving_phase);
+        buildCravingTips();
+        cravingEyebrow.setText(getString(R.string.craving_eyebrow_with_word,
+                cravingWord().toUpperCase(Locale.getDefault())));
+        refreshCravingPlanReminderLabel();
+        cravingStageIdx = -1;
+        tipPlanIdx = -1;
+        tipIndex = -1;
+        tipSlotStartMs = -1L;
+        cravingOverlay.animate().cancel();
+        cravingOverlay.setVisibility(View.VISIBLE);
+        cravingOverlay.setAlpha(1f);
+        tipTimer.start(cravingStartEl, CRAVING_DURATION_MS);
+        cravingWave.start(cravingStartEl, CRAVING_DURATION_MS);
+        updateCravingUi();
+        applyKeepScreenOn();
+        refreshUi();
+        Log.i("BreathService", "craving restore elapsedMs=" + elapsed);
+    }
+
     private void enterQuietMode() {
         if (quietShown || !isActiveBreath()) return;
+        stopLungsVibration();
         quietShown = true;
         int[] rhythm = Rhythms.activeRhythm(prefs);
         long started = prefs.getLong(Prefs.BREATH_STARTED, 0L);
@@ -1648,11 +3046,27 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     public void onBackPressed() {
-        if (quietShown) {
-            if (!prefs.getBoolean(Prefs.LOCKED, false)) exitQuietMode();
+        if (cravingActive) {
+            if (prefs.getBoolean(Prefs.LOCKED, false)) return;
+            abortCraving();
             return;
         }
+        if (quietShown) {
+            if (!prefs.getBoolean(Prefs.QUIET_LOCKED, false)) exitQuietMode();
+            return;
+        }
+        if (prefs.getBoolean(Prefs.LOCKED, false)) return;
         super.onBackPressed();
+    }
+
+    @Override
+    protected void onNewIntent(@NonNull Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra(EXTRA_CRAVING, false)) {
+            intent.removeExtra(EXTRA_CRAVING);
+            beginCravingSession();
+        }
     }
 
     private boolean isActiveBreath() {
@@ -1860,10 +3274,12 @@ public class MainActivity extends AppCompatActivity
         btnPlayPause.setEnabled(has);
         btnNext.setEnabled(has);
         btnRepeat.setEnabled(has);
+        btnExclude.setEnabled(has);
         btnPrev.setAlpha(alpha);
         btnPlayPause.setAlpha(alpha);
         btnNext.setAlpha(alpha);
         btnRepeat.setAlpha(alpha);
+        btnExclude.setAlpha(alpha);
         seekBar.setEnabled(has);
         seekBar.setAlpha(alpha);
 
@@ -1915,14 +3331,16 @@ public class MainActivity extends AppCompatActivity
     protected void onResume() {
         super.onResume();
         resumed = true;
+        knownExcluded = readExcluded();
         prefs.registerOnSharedPreferenceChangeListener(this);
         BreathService.sync(this);
         SmokeReminders.scheduleNext(this);
-        if (!lockRequestPending) reconcileLockState();
+        if (!lockRequestPending) reconcileQuietLockState();
         refreshUi();
+        restoreCravingIfNeeded();
         if (restoreQuietOnResume) {
             restoreQuietOnResume = false;
-            if (isActiveBreath() && !quietShown) enterQuietMode();
+            if (!cravingActive && isActiveBreath() && !quietShown) enterQuietMode();
         }
         applyKeepScreenOn();
         updateSettingsWarnings();
@@ -1981,6 +3399,8 @@ public class MainActivity extends AppCompatActivity
     protected void onPause() {
         super.onPause();
         resumed = false;
+        stopLungsVibration();
+        uiHandler.removeCallbacks(quietLockOnHintRunnable);
         applyKeepScreenOn();
         uiHandler.removeCallbacks(uiTicker);
         uiHandler.removeCallbacks(mantraTickRunnable);
@@ -1990,12 +3410,33 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     protected void onDestroy() {
+        stopLungsVibration();
+        uiHandler.removeCallbacks(quietLockOnHintRunnable);
         uiHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
+        if (Prefs.MUSIC_EXCLUDED.equals(key)) {
+            List<String> now = readExcluded();
+            if (knownExcluded != null) {
+                List<String> added = new ArrayList<>(now);
+                added.removeAll(knownExcluded);
+                if (added.size() == 1) {
+                    showExcludeSnackbar(added.get(0));
+                }
+            }
+            knownExcluded = now;
+        }
+        if (Prefs.LUNGS_VIBRATE.equals(key) && !prefs.getBoolean(Prefs.LUNGS_VIBRATE, false)) {
+            stopLungsVibration();
+        }
+        if (Prefs.CRAVING_ACTIVE.equals(key) && cravingActive
+                && !prefs.getBoolean(Prefs.CRAVING_ACTIVE, false)) {
+            Log.i("BreathService", "craving abort external");
+            closeCraving();
+        }
         refreshUi();
         maybeAskExactAlarm();
     }

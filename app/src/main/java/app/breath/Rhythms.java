@@ -4,7 +4,7 @@ import android.content.SharedPreferences;
 
 /**
  * Free-mode breathing rhythms: presets (in / hold / out / pause, seconds) and custom 4-phase rhythm.
- * Smoker mode keeps its own rhythm (4-4-6 / 4-4-8 + pause from settings).
+ * Smoker mode keeps its own smoking-like rhythm (2-1-4 / 3-2-5 + pause from settings).
  */
 public final class Rhythms {
     public static final int ID_CUSTOM = 8;
@@ -18,8 +18,8 @@ public final class Rhythms {
 
     /** Presets in / hold / out / pause, seconds. */
     public static final int[][] TIMES = {
-            {4, 4, 6, 5}, // 0 Перекур 4-4-6
-            {4, 4, 8, 5}, // 1 Перекур глубокий 4-4-8
+            {4, 4, 6, 5}, // 0 Успокоение 4-4-6
+            {4, 4, 8, 5}, // 1 Расслабление 4-4-8
             {4, 4, 4, 4}, // 2 Коробка 4-4-4-4
             {4, 7, 8, 0}, // 3 Сон 4-7-8
             {5, 0, 5, 0}, // 4 Когерентное 5-5
@@ -110,12 +110,17 @@ public final class Rhythms {
         return new int[]{in, hold, out, pause};
     }
 
-    /** Active rhythm: smoker uses 4-4-6/4-4-8 + pause from settings; free uses selected preset/custom. */
+    /** Smoker-mode styles (in / hold / out, seconds); pause between puffs comes from settings. */
+    public static final int[][] SMOKE_STYLES = {
+            {2, 1, 4}, // 0 обычная затяжка 2-1-4
+            {3, 2, 5}, // 1 глубокая затяжка 3-2-5
+    };
+
+    /** Active rhythm: smoker uses 2-1-4 / 3-2-5 + pause from settings; free uses selected preset/custom. */
     public static int[] activeRhythm(SharedPreferences p) {
         if (p.getInt(Prefs.MODE, BreathService.MODE_FREE) == BreathService.MODE_SMOKE) {
-            int out = p.getInt(Prefs.BREATH_MODE, Prefs.DEFAULT_MODE);
-            if (out != 6 && out != 8) out = Prefs.DEFAULT_MODE;
-            return new int[]{4, 4, out, Prefs.gapSec(p)};
+            int[] s = SMOKE_STYLES[Prefs.smokeStyle(p)];
+            return new int[]{s[0], s[1], s[2], Prefs.gapSec(p)};
         }
         return freeRhythmTimes(p);
     }

@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name">Ритм потока</string>
     <string name="eyebrow">РИТМ</string>
-    <string name="mode_6">4-4-6</string>
-    <string name="mode_8">4-4-8</string>
+    <string name="smoke_style_0">2-1-4</string>
+    <string name="smoke_style_1">3-2-5</string>
     <string name="breath">Дыхание</string>
     <string name="music">Музыка</string>
     <string name="pick_tracks">Выбрать</string>
@@ -16,7 +16,14 @@
     <string name="repeat_one">Повтор текущего трека</string>
     <string name="media_volume">Медиа</string>
     <string name="lock_toggle">Блокировка</string>
-    <string name="unlock_lock_title">Снять блокировку?</string>
+    <string name="lock_toggle_light">Лёгкая блокировка</string>
+    <string name="quiet_lock_toggle">Полная блокировка</string>
+    <string name="lock_on_hint">Лёгкая блокировка: касания и «Назад» не сработают. Снять — нажми на замок.</string>
+    <string name="lock_off_hint">Лёгкая блокировка снята.</string>
+    <string name="quiet_lock_on_hint">Полная блокировка: экран закреплён в системе. Снять — нажми на замок.</string>
+    <string name="quiet_lock_off_hint">Полная блокировка снята.</string>
+    <string name="quiet_lock_failed_hint">Полная блокировка не включена: системное закрепление отменено.</string>
+    <string name="unlock_lock_title">Снять полную блокировку?</string>
     <string name="unlock_lock_message">Android снимает закрепление экрана. На некоторых телефонах система может сразу заблокировать экран и попросить пароль или отпечаток — это штатно. После разблокировки приложение останется открытым, но блокировка уже будет выключена.</string>
     <string name="unlock_lock_confirm">Снять закрепление</string>
     <string name="unlock_lock_stay">Остаться</string>
@@ -34,6 +41,8 @@
     <string name="settings_mantra_custom">Своя мантра: «%1$s»</string>
     <string name="settings_haptic_phases">Тихие вибро-подсказки фаз</string>
     <string name="settings_haptic_phases_desc">Очень мягкий короткий импульс на вдохе и выдохе, без звука; удобно с закрытыми глазами или в кармане. По умолчанию выключено.</string>
+    <string name="settings_lungs_vibrate">Вибрация при удержании «лёгких»</string>
+    <string name="settings_lungs_vibrate_desc">Если прижать палец к лёгким на главном экране, телефон будет непрерывно вибрировать, пока палец не отпустишь. Работает в режимах «Свободный» и «Курильщик». По умолчанию выключено.</string>
     <string name="settings_keep_screen_on">Не гасить экран</string>
     <string name="settings_keep_screen_on_desc">Держать экран включённым, пока открыто приложение. В режиме блокировки экран не гаснет даже при выключенной настройке. По умолчанию включено.</string>
     <string name="mantra_dialog_title">Своя мантра</string>
@@ -78,8 +87,31 @@
     <string name="about_music_text">Автор слушает Enigma, Enigma &amp; Deep Forest и другие группы; любит Ambient и спокойную электронику — эта атмосфера вдохновила приложение. Это личная заметка, не реклама и не партнёрство.</string>
     <string name="about_more_title">Ещё</string>
     <string name="about_more_text">Лицензия GPL-3.0-or-later. Звуки: Luftrum (CC BY 3.0), BigSoundBank / Joseph Sardin (CC0), PDSounds и BambooBeast (public domain), FreePats Upright Piano KW (CC0); полный список — в CREDITS.md на GitHub. Связь: ja11foreve@gmail.com.</string>
-    <string name="today_time_title">Дыхание сегодня</string>
-    <string name="today_time_total">%1$d мин (%2$d ч %3$d мин)</string>
+    <string name="today_sheet_eyebrow">СТАТИСТИКА</string>
+    <string name="today_sheet_title">Сегодня</string>
+    <string name="today_unit_cycles">циклов</string>
+    <string name="today_time_label">ВРЕМЯ ДЫХАНИЯ</string>
+    <string name="today_time_zero">0 мин</string>
+    <string name="today_approx_note">Время оценено по числу циклов</string>
+    <string name="today_smoke_cycles">Циклы дыхания: %1$s</string>
+    <plurals name="cycles_unit">
+        <item quantity="one">цикл</item>
+        <item quantity="few">цикла</item>
+        <item quantity="many">циклов</item>
+        <item quantity="other">циклов</item>
+    </plurals>
+    <plurals name="cigarettes_unit">
+        <item quantity="one">сигарета</item>
+        <item quantity="few">сигареты</item>
+        <item quantity="many">сигарет</item>
+        <item quantity="other">сигарет</item>
+    </plurals>
+    <plurals name="minutes_count">
+        <item quantity="one">%1$s минута</item>
+        <item quantity="few">%1$s минуты</item>
+        <item quantity="many">%1$s минут</item>
+        <item quantity="other">%1$s минут</item>
+    </plurals>
     <string name="about_source_code">Исходный код</string>
     <string name="rhythm_button">Ритм: %1$s · %2$s</string>
     <string name="rhythm_title">Ритм дыхания</string>
@@ -88,12 +120,12 @@
     <string name="rhythm_hold">Задержка, с</string>
     <string name="rhythm_out">Выдох, с</string>
     <string name="rhythm_pause">Пауза, с</string>
-    <string name="rhythm_0_title">Перекур</string>
+    <string name="rhythm_0_title">Успокоение</string>
     <string name="rhythm_0_formula">4-4-6</string>
-    <string name="rhythm_0_about">Что: ровный ритм перекура — вдох 4 с, задержка 4 с, выдох 6 с, пауза 5 с.\nГде и когда: в «Свободном» днём, как спокойная замена перекуру.\nКак: дыши носом, без усилия; 5–10 циклов.</string>
-    <string name="rhythm_1_title">Перекур глубокий</string>
+    <string name="rhythm_0_about">Что: вдох 4 с, задержка 4 с, выдох 6 с, пауза 5 с — выдох длиннее вдоха.\nГде и когда: при напряжении или тревоге днём; перед сном, чтобы успокоиться.\nКак: носом, без усилия, 5–10 циклов. Медленное дыхание с длинным выдохом в исследованиях даёт краткое снижение стресса и тревоги; работ именно по 4-4-6 мало.\nОсторожно: закружилась голова или тяжела задержка — сократи её или выбери «Выдох длиннее» 4-0-6.</string>
+    <string name="rhythm_1_title">Расслабление</string>
     <string name="rhythm_1_formula">4-4-8</string>
-    <string name="rhythm_1_about">Что: тот же перекур, но выдох длиннее — 8 с, пауза 5 с.\nГде и когда: когда хочется дышать медленнее или ближе к вечеру.\nКак: вдох 4, задержка 4, плавный выдох 8; не через силу.</string>
+    <string name="rhythm_1_about">Что: вдох 4 с, задержка 4 с, выдох 8 с, пауза 5 с — самый длинный выдох среди базовых ритмов.\nГде и когда: при тревоге или перед сном; задержка короче, чем у «Сна» 4-7-8.\nКак: вдох носом, выдох плавный и долгий; 5–10 циклов. В маленьком исследовании (15 здоровых мужчин) 5 минут 4-4-8 на 30 минут снижали давление и жёсткость артерий; эффект краткий.\nОсторожно: задержка и выдох не через силу; закружилась голова — сократи задержку или дыши без неё.</string>
     <string name="rhythm_2_title">Коробка</string>
     <string name="rhythm_2_formula">4-4-4-4</string>
     <string name="rhythm_2_about">Что: равные фазы — вдох 4, задержка 4, выдох 4, пауза 4.\nГде и когда: при тяге, перед сложным разговором, для фокуса.\nКак: сидя или лёжа, носом, без напряжения; 3–5 минут.\nОсторожно: закружилась голова — уменьши задержку или возьми 4-4-6.</string>
@@ -154,8 +186,44 @@
         <item quantity="many">Сегодня: %d сигарет</item>
         <item quantity="other">Сегодня: %d сигарет</item>
     </plurals>
+    <plurals name="cycles_count">
+        <item quantity="one">%d цикл</item>
+        <item quantity="few">%d цикла</item>
+        <item quantity="many">%d циклов</item>
+        <item quantity="other">%d циклов</item>
+    </plurals>
+    <plurals name="cigarettes_count">
+        <item quantity="one">%d сигарета</item>
+        <item quantity="few">%d сигареты</item>
+        <item quantity="many">%d сигарет</item>
+        <item quantity="other">%d сигарет</item>
+    </plurals>
     <string name="tracks_none">Треки не выбраны</string>
     <string name="tracks_count">Треки: %1$d</string>
+    <string name="tracks_count_excluded">Треки: %1$d/%2$d · %3$s ›</string>
+    <plurals name="tracks_excluded_short">
+        <item quantity="one">%d исключён</item>
+        <item quantity="few">%d исключено</item>
+        <item quantity="many">%d исключено</item>
+        <item quantity="other">%d исключено</item>
+    </plurals>
+    <string name="tracks_all_excluded_hint">Все треки исключены. Нажмите на строку треков, чтобы вернуть.</string>
+    <string name="excluded_snackbar">%1$s исключён</string>
+    <string name="track_untitled">Трек</string>
+    <string name="exclude_track">Исключить трек из плейлиста</string>
+    <string name="exclude_track_short">В исключения</string>
+    <string name="previous_track">Предыдущий трек</string>
+    <string name="next_track">Следующий трек</string>
+    <string name="play_track">Продолжить</string>
+    <string name="pause_track">Пауза</string>
+    <string name="music_paused_short">Пауза</string>
+    <string name="music_playing_short">Играет</string>
+    <string name="media_channel_name">Музыка</string>
+    <string name="media_channel_desc">Плеер: предыдущий трек, пауза, следующий трек, исключить трек</string>
+    <string name="excluded_tracks_title">Исключённые треки</string>
+    <string name="excluded_tracks_hint">Не играют в этой папке. «Вернуть» вернёт трек в плейлист.</string>
+    <string name="excluded_return">Вернуть</string>
+    <string name="excluded_all_returned">Все треки возвращены в плейлист</string>
     <string name="player_off">Плеер выключен</string>
     <string name="track_n">Трек %1$d</string>
     <string name="time_zero">0:00 / 0:00</string>
@@ -163,4 +231,89 @@
     <string name="status_breath">4-4-%1$d · дыхание</string>
     <string name="status_music">музыка по кругу</string>
     <string name="status_both">4-4-%1$d · дыхание и музыка</string>
+    <string name="settings_breath_music">Дышащая музыка</string>
+    <string name="settings_breath_music_desc">Когда включены и дыхание, и музыка, громкость трека сама следует за ритмом: на вдохе плавно нарастает, на задержке держится, на выдохе мягко уходит и с новым вдохом возвращается.\n\nЧто это даёт: музыка «дышит» вместе с тобой — по ней слышно, где ты в цикле, даже с закрытыми глазами или в кармане; ритм держать легче, погружение глубже.\n\nПример: «Успокоение» 4-4-6 — 4 секунды вдоха музыка поднимается, 4 секунды держится, 6 секунд выдоха плавно затихает, в паузе тихо. Работает только при включённых дыхании и музыке; по умолчанию выключено.</string>
+    <string name="craving_button">Тяга</string>
+    <string name="craving_eyebrow">ТЯГА</string>
+    <string name="craving_title">Волна</string>
+    <string name="craving_stage_rise">Волна поднимается</string>
+    <string name="craving_stage_peak">Пик</string>
+    <string name="craving_stage_fall">Волна отступает</string>
+    <string name="craving_stage_end">Почти прошло</string>
+    <string name="craving_abort">Прервать</string>
+    <string name="craving_done_title">Волна прошла</string>
+    <string name="craving_plan_row_empty">План на следующий раз ›</string>
+    <string name="craving_plan_row_existing">План: %1$s ›</string>
+    <string name="craving_plan_sheet_title">План на следующий раз</string>
+    <string name="craving_plan_sheet_sub">Когда снова потянет, я…</string>
+    <string name="craving_plan_reminder">Твой план: %1$s</string>
+    <string name="craving_plan_breath">Дыхание 4-4-6</string>
+    <string name="craving_plan_craving">Включить «Тягу»</string>
+    <string name="craving_plan_water">Выпить воды</string>
+    <string name="craving_plan_distract">Отвлечься на 5 минут</string>
+    <string name="craving_plan_my_title">Мои</string>
+    <string name="craving_plan_custom_button">＋ Своё…</string>
+    <string name="craving_plan_custom_dialog_title">Своё действие</string>
+    <string name="craving_plan_custom_hint">Например: позвонить другу</string>
+    <string name="craving_plan_custom_hint_long">Коротко: что именно ты сделаешь, когда снова потянет? До 40 знаков.</string>
+    <string name="craving_plan_custom_save_list">Сохранить в «Мои»</string>
+    <string name="craving_plan_custom_add">Добавить</string>
+    <string name="craving_plan_custom_empty">Введите действие</string>
+    <string name="craving_plan_custom_limit">В «Моих» уже 8 действий — это добавлено разово</string>
+    <string name="craving_plan_delete_title">Удалить из «Моих»?</string>
+    <string name="craving_plan_delete_msg">Убрать «%1$s» из списка своих действий?</string>
+    <string name="craving_plan_delete_yes">Удалить</string>
+    <string name="craving_plan_scope_label">Сколько действует?</string>
+    <string name="craving_plan_scope_once">Только на следующий раз</string>
+    <string name="craving_plan_scope_keep">Пока не изменю</string>
+    <string name="craving_plan_save">Сохранить</string>
+    <string name="craving_plan_remove">Убрать план</string>
+    <string name="craving_done">Готово</string>
+    <string name="craving_again">Ещё раз</string>
+    <string name="craving_busy_smoke">Сейчас идёт сессия курильщика</string>
+    <string name="craving_phase">Дыши спокойно</string>
+    <string name="craving_timer_start">3:00</string>
+    <string name="craving_tip_prev">Прошлая подсказка</string>
+    <string name="craving_tip_next">Следующая подсказка</string>
+    <string name="craving_tip_counter_solo">%1$d/%2$d</string>
+    <string name="craving_tip_counter_dual">сейчас %1$d/%2$d · истинная %3$d/%4$d</string>
+    <string name="craving_eyebrow_with_word">ТЯГА · %1$s</string>
+    <string-array name="craving_tips_rise">
+        <item>Тяга — это волна: поднимается, достигает пика и спадает. Дай ей пройти.</item>
+        <item>Заметь, где тяга в теле: горло, грудь, живот, руки. Просто наблюдай.</item>
+        <item>Тяга — не приказ. Ты можешь её чувствовать и не действовать.</item>
+    </string-array>
+    <string-array name="craving_tips_peak">
+        <item>Пик длится недолго. Дыши через него.</item>
+        <item>Она кажется сильнее и дольше, чем есть на самом деле.</item>
+        <item>Не спорь с волной и не гони её. Позволь ей быть.</item>
+    </string-array>
+    <string-array name="craving_tips_fall">
+        <item>Волна отступает. Не мешай ей.</item>
+        <item>Вдох носом, выдох длиннее — тело успокаивается.</item>
+        <item>Сделай глоток воды — руками и ртом тоже можно себя занять.</item>
+    </string-array>
+    <string-array name="craving_tips_end">
+        <item>Почти всё. Скоро можно выдохнуть свободно.</item>
+        <item>Это ощущение пройдёт. Ты не обязан действовать по нему.</item>
+        <item>Ты учишь тело справляться. Это остаётся с тобой.</item>
+    </string-array>
+    <string name="craving_word_default">курение</string>
+    <string name="settings_craving_word">Слово «Тяги»: «%1$s»</string>
+    <string name="craving_word_title">Слово «Тяги»</string>
+    <string name="craving_word_hint">Например: курение</string>
+    <string name="craving_word_hint_long">Это слово показывается в шапке экрана «Тяга» (например, «ТЯГА · СЛАДКОЕ»). По умолчанию — «курение»; можно заменить на «сладкое», «кофеин» и другое.</string>
+    <string name="craving_word_reset_done">Слово «Тяги» сброшено: «курение»</string>
+
+    <string name="craving_notif_action">Тяга · 3 мин</string>
+    <string name="craving_wave_notif_title">Тяга идёт</string>
+    <string name="craving_wave_done_title">Волна прошла</string>
+    <string name="craving_wave_done_text">Ты выдержал 3 минуты</string>
+    <string name="widget_craving_desc">Волна «Тяга» на 3 минуты в одно касание</string>
+    <string name="settings_craving_tile">＋ Плитка «Тяга» в шторке</string>
+    <string name="settings_craving_widget_hint">Виджет «Тяга»: долгий тап по домашнему экрану → «Виджеты» → «Ритм потока»</string>
+    <string name="tile_added">Плитка «Тяга» добавлена в шторку</string>
+    <string name="tile_already">Плитка «Тяга» уже в шторке</string>
+    <string name="tile_failed">Не удалось добавить плитку — добавьте её вручную в редакторе плиток</string>
+    <string name="tile_manual_hint">Откройте плитки в шторке → «Изменить» → «Тяга»</string>
 </resources>

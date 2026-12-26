@@ -10,5 +10,10 @@
 
 CC BY 3.0 требует указать автора (Luftrum) и лицензию — указано здесь и в NOTES.md.
 
+## Графика
+- **Gray cat asset pack** — спрайты кота, автор Krystsina Staselovich, лицензия CC BY 4.0 (https://opengameart.org/content/gray-cat-asset-pack). Взяты 7 кадров анимации ходьбы (64×64, `64x64/2d/walk.png`); изменено: серый кот перекрашен в чёрного (светло-кремовая грудка, жёлтые глаза, розовый нос), добавлена светлая обводка 2 px, кадры обрезаны по общему bbox (39×40) и увеличены ×3 (117×120) — `app/src/main/res/drawable-nodpi/cat_walk_01.png` … `cat_walk_07.png`. Кот идёт по волне на экране «Тяга».
+
 ## Шрифт
 - **Noto Sans** (подмножество: латиница, кириллица, цифры, знаки; Regular / Medium / Bold) — © 2018 The Noto Project Authors, лицензия SIL Open Font License 1.1 (`app/src/main/assets/fonts/OFL.txt`). Встроен в `res/font/` и подключён в теме `Theme.Breath`, чтобы текст выглядел одинаково на всех Android (OPPO, Samsung One UI, Pixel и т.д.).
+
+- **Lora** (подмножество: латиница, кириллица, цифры, пунктуация; Medium 500 / SemiBold 600 для заголовков и таймера экрана «Тяга») — © The Lora Project Authors / Cyreal (Olga Karpushina, Alexei Vanyashin), лицензия SIL Open Font License 1.1 (`app/src/main/assets/fonts/OFL-Lora.txt`). Источник: https://github.com/cyrealtype/Lora-Cyrillic , Google Fonts.

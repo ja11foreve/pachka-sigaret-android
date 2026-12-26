@@ -38,6 +38,29 @@
             android:exported="false" />
 
         <receiver
+            android:name=".CravingWidgetProvider"
+            android:exported="false"
+            android:label="@string/craving_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/craving_widget_info" />
+        </receiver>
+
+        <service
+            android:name=".CravingTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_waves"
+            android:label="@string/craving_button"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
             android:name=".BootReceiver"
             android:exported="true">
             <intent-filter>

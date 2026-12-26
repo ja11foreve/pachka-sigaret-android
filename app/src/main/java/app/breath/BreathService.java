@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.graphics.drawable.Icon;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -12,8 +13,12 @@ import android.content.pm.ServiceInfo;
 import android.database.Cursor;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.media.MediaMetadata;
 import android.media.MediaPlayer;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -46,13 +51,18 @@ public class BreathService extends Service {
     public static final String ACTION_MUSIC_PREV = "app.breath.action.MUSIC_PREV";
     public static final String ACTION_MUSIC_TOGGLE = "app.breath.action.MUSIC_TOGGLE";
     public static final String ACTION_MUSIC_SEEK = "app.breath.action.MUSIC_SEEK";
+    public static final String ACTION_MUSIC_EXCLUDE = "app.breath.action.MUSIC_EXCLUDE";
     public static final String ACTION_SMOKE_READY = "app.breath.action.SMOKE_READY";
     public static final String ACTION_SMOKE_FINISH = "app.breath.action.SMOKE_FINISH";
     public static final String ACTION_SMOKE_EXTRA = "app.breath.action.SMOKE_EXTRA";
+    public static final String ACTION_CRAVING_ABORT = "app.breath.action.CRAVING_ABORT";
     private static final long SMOKE_EXTRA_ADD_MS = 25L * 60L * 1000L;
     private static final String EXTRA_MS = "ms";
     private static final String CHANNEL_ID = "breath_playback";
     private static final int NOTIF_ID = 41;
+    private static final String MEDIA_CHANNEL_ID = "breath_media";
+    private static final int NOTIF_MEDIA_ID = 42;
+    private static final String MEDIA_CUSTOM_EXCLUDE = "app.breath.action.MEDIA_EXCLUDE";
 
     public static final int MODE_FREE = 0;
     public static final int MODE_SMOKE = 1;
@@ -103,6 +113,10 @@ public class BreathService extends Service {
     private PowerManager.WakeLock wakeLock;
     private boolean foregroundStarted = false;
     private String lastNotifSig = "";
+    private MediaSession mediaSession;
+    private boolean mediaNotified = false;
+    private boolean mediaDirty = true;
+    private String lastMediaSig = "";
     private PhaseTicks phaseTicks;
     private Vibrator vibrator;
     private int lastHapticPhase = -1;
@@ -156,6 +170,15 @@ public class BreathService extends Service {
                 || Prefs.MANTRA_ON.equals(key)
                 || Prefs.MANTRA_TEXT.equals(key)
                 || Prefs.HAPTIC_PHASES.equals(key)
+                || Prefs.CRAVING_WORD.equals(key)
+                || Prefs.CRAVING_PLAN.equals(key)
+                || Prefs.CRAVING_PLAN_SCOPE.equals(key)
+                || Prefs.CRAVING_PLAN_CUSTOM.equals(key)
+                || Prefs.CRAVING_ACTIVE.equals(key)
+                || Prefs.CRAVING_START_EL.equals(key)
+                || Prefs.CRAVING_PREV_BREATH_ON.equals(key)
+                || Prefs.CRAVING_PLAN_ONCE.equals(key)
+                || Prefs.CRAVING_PLAN_SHOWN_KEY.equals(key)
                 || Prefs.MUSIC_RECENT.equals(key);
     }
 
@@ -212,6 +235,7 @@ public class BreathService extends Service {
     public void onCreate() {
         super.onCreate();
         prefs = Prefs.get(this);
+        Prefs.migrateSmokeRhythm(prefs);
         createChannel();
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm != null) {
@@ -231,6 +255,11 @@ public class BreathService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : ACTION_SYNC;
+
+        if (ACTION_CRAVING_ABORT.equals(action)) {
+            cravingAbortFromNotification();
+            return START_STICKY;
+        }
 
         if (ACTION_STOP_ALL.equals(action)) {
             if (prefs.getInt(Prefs.MODE, MODE_FREE) == MODE_SMOKE) {
@@ -272,7 +301,8 @@ public class BreathService extends Service {
         }
 
         if (ACTION_MUSIC_TOGGLE.equals(action) || ACTION_MUSIC_NEXT.equals(action)
-                || ACTION_MUSIC_PREV.equals(action) || ACTION_MUSIC_SEEK.equals(action)) {
+                || ACTION_MUSIC_PREV.equals(action) || ACTION_MUSIC_SEEK.equals(action)
+                || ACTION_MUSIC_EXCLUDE.equals(action)) {
             if (!prefs.getBoolean(Prefs.MUSIC_ON, false)) {
                 return START_STICKY;
             }
@@ -285,6 +315,8 @@ public class BreathService extends Service {
                 musicNext();
             } else if (ACTION_MUSIC_PREV.equals(action)) {
                 musicPrev();
+            } else if (ACTION_MUSIC_EXCLUDE.equals(action)) {
+                musicExclude();
             } else {
                 musicSeek(intent != null ? intent.getLongExtra(EXTRA_MS, -1) : -1);
             }
@@ -447,15 +479,38 @@ public class BreathService extends Service {
 
         List<String> tracks = readTracks();
         if (!tracks.equals(currentTracks)) {
+            String playingUri = (playerIndex >= 0 && playerIndex < currentTracks.size())
+                    ? currentTracks.get(playerIndex) : null;
             currentTracks = tracks;
-            releasePlayer();
             playerIndex = -1;
             bag.clear();
             bagPos = -1;
             prevBagHead = new int[0];
-            clearState();
-            prefs.edit().putBoolean(Prefs.MUSIC_PAUSED, false).apply();
-            if (musicOn && !currentTracks.isEmpty()) {
+            if (currentTracks.isEmpty()) {
+                releasePlayer();
+                clearState();
+                prefs.edit()
+                        .putBoolean(Prefs.MUSIC_ON, false)
+                        .putBoolean(Prefs.MUSIC_PAUSED, false)
+                        .apply();
+                Log.i(TAG, "music off: no playable tracks");
+                if (!prefs.getBoolean(Prefs.BREATH_ON, false) && !isSmokeActive()) {
+                    stopAll();
+                }
+                return;
+            }
+            if (!musicOn) {
+                releasePlayer();
+                clearState();
+            } else if (player != null && playingUri != null && currentTracks.contains(playingUri)) {
+                // The playing track is still allowed (another track was excluded or returned):
+                // keep it playing; the shuffle bag is rebuilt on the next track.
+                playerIndex = currentTracks.indexOf(playingUri);
+                STATE.index = playerIndex;
+            } else {
+                // The playing track was excluded or the folder changed: move on.
+                releasePlayer();
+                clearState();
                 startBag();
             }
         } else if (musicOn) {
@@ -709,6 +764,13 @@ public class BreathService extends Service {
     }
 
     private void tick() {
+        if (prefs.getBoolean(Prefs.CRAVING_ACTIVE, false)) {
+            long cs = prefs.getLong(Prefs.CRAVING_START_EL, 0L);
+            if (cs <= 0L || SystemClock.elapsedRealtime() < cs) {
+                // stale wave state after a reboot or a broken clock
+                Prefs.clearCraving(prefs);
+            }
+        }
         schedulePhaseTick();
         updateHaptics();
         if (prefs.getBoolean(Prefs.MUSIC_ON, false) && player != null && playerReady) {
@@ -720,6 +782,8 @@ public class BreathService extends Service {
             } catch (Exception ignored) {
             }
         }
+        ensureBreathMusicLoop();
+        updateMediaIfNeeded();
 
         int mode = prefs.getInt(Prefs.MODE, MODE_FREE);
         long cycleMs = Rhythms.cycleMs(Rhythms.activeRhythm(prefs));
@@ -800,12 +864,25 @@ public class BreathService extends Service {
         }
     }
 
-    private List<String> readTracks() {
-        String raw = prefs.getString(Prefs.TRACKS, "");
+    private List<String> readExcluded() {
+        String raw = prefs.getString(Prefs.MUSIC_EXCLUDED, "");
         List<String> out = new ArrayList<>();
         if (raw != null && !raw.isEmpty()) {
             for (String s : raw.split("\n")) {
-                if (!s.isEmpty()) out.add(s);
+                if (!s.isEmpty() && !out.contains(s)) out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /** Tracks allowed to play: folder scan minus the exclusion list. */
+    private List<String> readTracks() {
+        String raw = prefs.getString(Prefs.TRACKS, "");
+        List<String> excluded = readExcluded();
+        List<String> out = new ArrayList<>();
+        if (raw != null && !raw.isEmpty()) {
+            for (String s : raw.split("\n")) {
+                if (!s.isEmpty() && !excluded.contains(s)) out.add(s);
             }
         }
         return out;
@@ -932,6 +1009,7 @@ public class BreathService extends Service {
 
     private void startMusicFrom(int index, int attempts) {
         if (currentTracks.isEmpty()) return;
+        mediaDirty = true;
         releasePlayer();
         if (attempts >= currentTracks.size()) {
             Log.w(TAG, "no playable tracks");
@@ -973,6 +1051,8 @@ public class BreathService extends Service {
                     Log.i(TAG, "music play idx=" + playerIndex + " bagPos=" + bagPos);
                     rememberPlayed(i);
                 }
+                mediaDirty = true;
+                updateMediaIfNeeded();
             });
             mp.setOnCompletionListener(p -> {
                 if (player != p) return;
@@ -1018,6 +1098,7 @@ public class BreathService extends Service {
 
     private void musicToggle() {
         if (!prefs.getBoolean(Prefs.MUSIC_ON, false)) return;
+        mediaDirty = true;
         if (player == null) {
             prefs.edit().putBoolean(Prefs.MUSIC_PAUSED, false).apply();
             if (bag.isEmpty()) {
@@ -1049,12 +1130,31 @@ public class BreathService extends Service {
 
     private void musicNext() {
         if (currentTracks.isEmpty()) return;
+        mediaDirty = true;
         prefs.edit().putBoolean(Prefs.MUSIC_PAUSED, false).apply();
         nextInBag(0);
     }
 
+    private void musicExclude() {
+        if (playerIndex < 0 || playerIndex >= currentTracks.size()) return;
+        mediaDirty = true;
+        String uri = currentTracks.get(playerIndex);
+        List<String> excluded = readExcluded();
+        if (excluded.contains(uri)) return;
+        excluded.add(uri);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < excluded.size(); i++) {
+            if (i > 0) sb.append('\n');
+            sb.append(excluded.get(i));
+        }
+        Log.i(TAG, "music exclude idx=" + playerIndex + " title=" + STATE.title);
+        prefs.edit().putString(Prefs.MUSIC_EXCLUDED, sb.toString()).apply();
+        applyState();
+    }
+
     private void musicPrev() {
         if (currentTracks.isEmpty()) return;
+        mediaDirty = true;
         if (player != null && playerReady && !prefs.getBoolean(Prefs.MUSIC_PAUSED, false)) {
             try {
                 if (player.getCurrentPosition() > 3000) {
@@ -1081,9 +1181,101 @@ public class BreathService extends Service {
             int target = (int) Math.min(ms, dur > 0 ? dur : ms);
             player.seekTo(target);
             STATE.positionMs = target;
+            mediaDirty = true;
         } catch (Exception e) {
             Log.w(TAG, "seek failed: " + e);
         }
+    }
+
+    // «Дышащая музыка»: track volume softly follows the breathing phases (off by default).
+    private boolean breathMusicLoop = false;
+    private final Runnable breathMusicRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!breathMusicLoop) return;
+            if (!applyBreathMusicVolume()) {
+                breathMusicLoop = false;
+                restoreMusicVolume();
+                Log.i(TAG, "breath music off");
+                return;
+            }
+            main.postDelayed(this, 70);
+        }
+    };
+
+    private float musicBaseVolume() {
+        return prefs.getFloat(Prefs.MUSIC_VOL, Prefs.DEFAULT_MUSIC_VOL);
+    }
+
+    private void restoreMusicVolume() {
+        if (player == null || !playerReady) return;
+        try {
+            float v = musicBaseVolume();
+            player.setVolume(v, v);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private boolean breathMusicNeeded() {
+        return prefs.getBoolean(Prefs.BREATH_MUSIC, false)
+                && synth != null && prefs.getBoolean(Prefs.BREATH_ON, false)
+                && prefs.getBoolean(Prefs.MUSIC_ON, false)
+                && !prefs.getBoolean(Prefs.MUSIC_PAUSED, false)
+                && player != null && playerReady;
+    }
+
+    private void ensureBreathMusicLoop() {
+        if (breathMusicNeeded()) {
+            if (!breathMusicLoop) {
+                breathMusicLoop = true;
+                main.removeCallbacks(breathMusicRunnable);
+                main.post(breathMusicRunnable);
+                Log.i(TAG, "breath music on");
+            }
+        } else if (breathMusicLoop) {
+            breathMusicLoop = false;
+            main.removeCallbacks(breathMusicRunnable);
+            restoreMusicVolume();
+            Log.i(TAG, "breath music off");
+        }
+    }
+
+    private static double smoothStep(double u) {
+        if (u < 0) u = 0;
+        if (u > 1) u = 1;
+        return u * u * (3.0 - 2.0 * u);
+    }
+
+    /** 0.70..1.00 factor: inhale brightens, exhale fades, pause stays low. */
+    private boolean applyBreathMusicVolume() {
+        if (!breathMusicNeeded()) return false;
+        long started = prefs.getLong(Prefs.BREATH_STARTED, 0L);
+        if (started <= 0L) return true;
+        long elapsed = SystemClock.elapsedRealtime() - started;
+        if (elapsed < 0L) elapsed = 0L;
+        int[] r = Rhythms.activeRhythm(prefs);
+        long cycleMs = Rhythms.cycleMs(r);
+        if (cycleMs <= 0L) return false;
+        long pos = elapsed % cycleMs;
+        double inMs = Math.max(1, r[0]) * 1000.0;
+        double holdMs = Math.max(0, r[1]) * 1000.0;
+        double outMs = Math.max(1, r[2]) * 1000.0;
+        double f;
+        if (pos < inMs) {
+            f = 0.70 + 0.30 * smoothStep(pos / inMs);
+        } else if (pos < inMs + holdMs) {
+            f = 1.00 - 0.06 * smoothStep((pos - inMs) / holdMs);
+        } else if (pos < inMs + holdMs + outMs) {
+            f = 0.94 - 0.24 * smoothStep((pos - inMs - holdMs) / outMs);
+        } else {
+            f = 0.70;
+        }
+        try {
+            float v = (float) (musicBaseVolume() * f);
+            player.setVolume(v, v);
+        } catch (Exception ignored) {
+        }
+        return true;
     }
 
     private String resolveTitle(Uri uri) {
@@ -1182,6 +1374,7 @@ public class BreathService extends Service {
         stopBreath();
         releasePlayer();
         clearState();
+        stopMediaNotification();
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
         }
@@ -1203,6 +1396,7 @@ public class BreathService extends Service {
         stopBreath();
         releasePlayer();
         clearState();
+        releaseMediaSession();
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
         }
@@ -1210,8 +1404,20 @@ public class BreathService extends Service {
     }
 
     private String[] notifTitleText() {
+        if (prefs.getBoolean(Prefs.CRAVING_ACTIVE, false)) {
+            long start = prefs.getLong(Prefs.CRAVING_START_EL, 0L);
+            long elapsed = start > 0L ? SystemClock.elapsedRealtime() - start : -1L;
+            if (elapsed >= 0L) {
+                if (elapsed >= MainActivity.CRAVING_DURATION_MS) {
+                    return new String[]{getString(R.string.craving_wave_done_title),
+                            getString(R.string.craving_wave_done_text)};
+                }
+                long rem = MainActivity.CRAVING_DURATION_MS - elapsed;
+                return new String[]{getString(R.string.craving_wave_notif_title) + " · " + fmtWaveTime(rem),
+                        currentPhaseText(Rhythms.activeRhythm(prefs))};
+            }
+        }
         int mode = prefs.getInt(Prefs.MODE, MODE_FREE);
-        int outMode = prefs.getInt(Prefs.BREATH_MODE, Prefs.DEFAULT_MODE);
         boolean musicOn = prefs.getBoolean(Prefs.MUSIC_ON, false);
         int[] rhythm = Rhythms.activeRhythm(prefs);
         if (mode == MODE_SMOKE) {
@@ -1220,7 +1426,7 @@ public class BreathService extends Service {
                 long until = prefs.getLong(Prefs.SMOKE_COUNTDOWN_UNTIL, 0L);
                 int rem = (int) Math.ceil((until - SystemClock.elapsedRealtime()) / 1000.0);
                 if (rem < 1) rem = 1;
-                return new String[]{"Курильщик 4-4-" + outMode, "Отсчёт · " + rem + " с"};
+                return new String[]{"Курильщик " + Rhythms.formulaOf(rhythm), "Отсчёт · " + rem + " с"};
             } else if (st == SMOKE_RUNNING) {
                 int done = prefs.getInt(Prefs.SMOKE_CYCLES_DONE, 0);
                 return new String[]{"Курильщик · " + done + " / " + Prefs.smokeMax(prefs),
@@ -1288,6 +1494,13 @@ public class BreathService extends Service {
         ch.enableVibration(false);
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
+        NotificationChannel mediaCh = new NotificationChannel(MEDIA_CHANNEL_ID,
+                getString(R.string.media_channel_name), NotificationManager.IMPORTANCE_LOW);
+        mediaCh.setDescription(getString(R.string.media_channel_desc));
+        mediaCh.setSound(null, null);
+        mediaCh.enableVibration(false);
+        mediaCh.setShowBadge(false);
+        nm.createNotificationChannel(mediaCh);
     }
 
     private void startForegroundCompat(Notification n) {
@@ -1315,6 +1528,248 @@ public class BreathService extends Service {
         String[] tt = notifTitleText();
         lastNotifSig = tt[0] + "\n" + tt[1];
         notifyNow(tt);
+        updateMediaIfNeeded();
+    }
+
+    private String currentMediaSig() {
+        if (!prefs.getBoolean(Prefs.MUSIC_ON, false)) return "";
+        return STATE.index + "|" + STATE.title + "|" + STATE.playing + "|" + STATE.paused
+                + "|" + prefs.getBoolean(Prefs.MUSIC_PAUSED, false) + "|" + STATE.durationMs
+                + "|" + playerReady;
+    }
+
+    private void updateMediaIfNeeded() {
+        if (!prefs.getBoolean(Prefs.MUSIC_ON, false)) {
+            if (mediaNotified || lastMediaSig.length() > 0) updateMediaNotification();
+            return;
+        }
+        String sig = currentMediaSig();
+        if (!sig.equals(lastMediaSig) || mediaDirty || !mediaNotified) {
+            updateMediaNotification();
+        }
+    }
+
+    private void ensureMediaSession() {
+        if (mediaSession != null) return;
+        mediaSession = new MediaSession(this, "BreathMusic");
+        mediaSession.setCallback(new MediaSession.Callback() {
+            @Override
+            public void onPlay() {
+                if (!prefs.getBoolean(Prefs.MUSIC_ON, false)) return;
+                if (player == null || prefs.getBoolean(Prefs.MUSIC_PAUSED, false)) {
+                    Log.i(TAG, "media action play");
+                    musicToggle();
+                    updateNotification();
+                }
+            }
+
+            @Override
+            public void onPause() {
+                if (!prefs.getBoolean(Prefs.MUSIC_ON, false)) return;
+                if (player != null && !prefs.getBoolean(Prefs.MUSIC_PAUSED, false)) {
+                    Log.i(TAG, "media action pause");
+                    musicToggle();
+                    updateNotification();
+                }
+            }
+
+            @Override
+            public void onSkipToNext() {
+                Log.i(TAG, "media action next");
+                musicNext();
+                updateNotification();
+            }
+
+            @Override
+            public void onSkipToPrevious() {
+                Log.i(TAG, "media action prev");
+                musicPrev();
+                updateNotification();
+            }
+
+            @Override
+            public void onSeekTo(long pos) {
+                Log.i(TAG, "media action seek pos=" + pos);
+                musicSeek(pos);
+                updateNotification();
+            }
+
+            @Override
+            public void onCustomAction(String action, Bundle extras) {
+                if (MEDIA_CUSTOM_EXCLUDE.equals(action)) {
+                    Log.i(TAG, "media action exclude");
+                    musicExclude();
+                    updateNotification();
+                }
+            }
+        });
+    }
+
+    private void updateMediaNotification() {
+        boolean musicOn = prefs.getBoolean(Prefs.MUSIC_ON, false);
+        if (!musicOn) {
+            stopMediaNotification();
+            return;
+        }
+        try {
+            ensureMediaSession();
+            boolean paused = prefs.getBoolean(Prefs.MUSIC_PAUSED, false);
+            boolean preparing = player != null && !playerReady;
+            int pbState;
+            float speed;
+            if (preparing) {
+                pbState = PlaybackState.STATE_BUFFERING;
+                speed = 0f;
+            } else if (STATE.playing) {
+                pbState = PlaybackState.STATE_PLAYING;
+                speed = 1f;
+            } else {
+                pbState = PlaybackState.STATE_PAUSED;
+                speed = 0f;
+            }
+            long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
+                    | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                    | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SEEK_TO;
+            PlaybackState.CustomAction exclude = new PlaybackState.CustomAction.Builder(
+                    MEDIA_CUSTOM_EXCLUDE, getString(R.string.exclude_track_short),
+                    R.drawable.ic_block).build();
+            PlaybackState state = new PlaybackState.Builder()
+                    .setActions(actions)
+                    .setState(pbState, Math.max(STATE.positionMs, 0), speed,
+                            SystemClock.elapsedRealtime())
+                    .addCustomAction(exclude)
+                    .build();
+            mediaSession.setPlaybackState(state);
+            String track = STATE.title == null || STATE.title.isEmpty()
+                    ? getString(R.string.music) : STATE.title;
+            MediaMetadata md = new MediaMetadata.Builder()
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, track)
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, getString(R.string.app_name))
+                    .putLong(MediaMetadata.METADATA_KEY_DURATION, Math.max(STATE.durationMs, 0))
+                    .build();
+            mediaSession.setMetadata(md);
+            mediaSession.setActive(true);
+
+            Intent open = new Intent(this, MainActivity.class)
+                    .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent content = PendingIntent.getActivity(this, 10, open,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent prevPi = PendingIntent.getService(this, 11,
+                    new Intent(this, BreathService.class).setAction(ACTION_MUSIC_PREV),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent togglePi = PendingIntent.getService(this, 12,
+                    new Intent(this, BreathService.class).setAction(ACTION_MUSIC_TOGGLE),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent nextPi = PendingIntent.getService(this, 13,
+                    new Intent(this, BreathService.class).setAction(ACTION_MUSIC_NEXT),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent excludePi = PendingIntent.getService(this, 14,
+                    new Intent(this, BreathService.class).setAction(ACTION_MUSIC_EXCLUDE),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Icon prevIcon = Icon.createWithResource(this, R.drawable.ic_prev);
+            Icon toggleIcon = Icon.createWithResource(this,
+                    paused ? R.drawable.ic_play : R.drawable.ic_pause);
+            Icon nextIcon = Icon.createWithResource(this, R.drawable.ic_next);
+            Icon excludeIcon = Icon.createWithResource(this, R.drawable.ic_block);
+            Notification.Action prevAct = new Notification.Action.Builder(
+                    prevIcon, getString(R.string.previous_track), prevPi).build();
+            Notification.Action toggleAct = new Notification.Action.Builder(
+                    toggleIcon, getString(paused ? R.string.play_track : R.string.pause_track),
+                    togglePi).build();
+            Notification.Action nextAct = new Notification.Action.Builder(
+                    nextIcon, getString(R.string.next_track), nextPi).build();
+            Notification.Action excludeAct = new Notification.Action.Builder(
+                    excludeIcon, getString(R.string.exclude_track_short), excludePi).build();
+            Notification.MediaStyle style = new Notification.MediaStyle()
+                    .setMediaSession(mediaSession.getSessionToken())
+                    .setShowActionsInCompactView(0, 1, 2);
+            Notification n = new Notification.Builder(this, MEDIA_CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(track)
+                    .setContentText(getString(paused ? R.string.music_paused_short
+                            : R.string.music_playing_short))
+                    .setContentIntent(content)
+                    .setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .setShowWhen(false)
+                    .setOnlyAlertOnce(true)
+                    .setOngoing(true)
+                    .setCategory(Notification.CATEGORY_TRANSPORT)
+                    .setStyle(style)
+                    .addAction(prevAct)
+                    .addAction(toggleAct)
+                    .addAction(nextAct)
+                    .addAction(excludeAct)
+                    .build();
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) {
+                nm.notify(NOTIF_MEDIA_ID, n);
+                mediaNotified = true;
+            }
+            mediaDirty = false;
+            lastMediaSig = currentMediaSig();
+        } catch (Exception e) {
+            Log.w(TAG, "media notification failed: " + e);
+        }
+    }
+
+    private void stopMediaNotification() {
+        if (mediaNotified) {
+            try {
+                NotificationManager nm = getSystemService(NotificationManager.class);
+                if (nm != null) nm.cancel(NOTIF_MEDIA_ID);
+            } catch (Exception ignored) {
+            }
+        }
+        if (mediaSession != null) {
+            try {
+                mediaSession.setActive(false);
+            } catch (Exception ignored) {
+            }
+        }
+        mediaNotified = false;
+        lastMediaSig = "";
+    }
+
+    private void releaseMediaSession() {
+        stopMediaNotification();
+        if (mediaSession != null) {
+            try {
+                mediaSession.release();
+            } catch (Exception ignored) {
+            }
+            mediaSession = null;
+        }
+    }
+
+    private static String fmtWaveTime(long ms) {
+        long sec = Math.max(0L, Math.round(ms / 1000.0));
+        return String.format(java.util.Locale.US, "%d:%02d", sec / 60, sec % 60);
+    }
+
+    private void cravingAbortFromNotification() {
+        if (!prefs.getBoolean(Prefs.CRAVING_ACTIVE, false)) return;
+        boolean prevBreath = prefs.getBoolean(Prefs.CRAVING_PREV_BREATH_ON, false);
+        String shownKey = prefs.getString(Prefs.CRAVING_PLAN_SHOWN_KEY, "");
+        String plan = Prefs.normalizePlanKey(prefs.getString(Prefs.CRAVING_PLAN, ""));
+        boolean hadOnce = prefs.getBoolean(Prefs.CRAVING_PLAN_ONCE, false);
+        SharedPreferences.Editor ed = prefs.edit();
+        if (hadOnce && !shownKey.isEmpty() && shownKey.equals(plan)) {
+            ed.remove(Prefs.CRAVING_PLAN).remove(Prefs.CRAVING_PLAN_SCOPE);
+        }
+        ed.remove(Prefs.CRAVING_ACTIVE)
+                .remove(Prefs.CRAVING_START_EL)
+                .remove(Prefs.CRAVING_PREV_BREATH_ON)
+                .remove(Prefs.CRAVING_PLAN_ONCE)
+                .remove(Prefs.CRAVING_PLAN_SHOWN_KEY);
+        if (!prevBreath) ed.putBoolean(Prefs.BREATH_ON, false);
+        ed.apply();
+        Log.i(TAG, "craving abort notification prevBreath=" + prevBreath);
+        updateNotification();
+        if (!prefs.getBoolean(Prefs.BREATH_ON, false)
+                && !prefs.getBoolean(Prefs.MUSIC_ON, false)
+                && !isSmokeActive()) {
+            stopAll();
+        }
     }
 
     private Notification buildNotification(String[] tt) {
@@ -1327,7 +1782,22 @@ public class BreathService extends Service {
         PendingIntent stopPi = PendingIntent.getService(this, 1, stop,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        return new NotificationCompat.Builder(this, CHANNEL_ID)
+        Intent craving = new Intent(this, MainActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_CRAVING, true);
+        PendingIntent cravingPi = PendingIntent.getActivity(this, 2, craving,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Intent abort = new Intent(this, BreathService.class).setAction(ACTION_CRAVING_ABORT);
+        PendingIntent abortPi = PendingIntent.getService(this, 3, abort,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        long crStart = prefs.getLong(Prefs.CRAVING_START_EL, 0L);
+        long crElapsed = crStart > 0L ? SystemClock.elapsedRealtime() - crStart : -1L;
+        boolean cravingRunning = prefs.getBoolean(Prefs.CRAVING_ACTIVE, false)
+                && crElapsed >= 0L && crElapsed < MainActivity.CRAVING_DURATION_MS;
+
+        NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(tt[0])
                 .setContentText(tt[1])
@@ -1338,8 +1808,13 @@ public class BreathService extends Service {
                 .setShowWhen(false)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
-                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-                .addAction(0, "Стоп", stopPi)
-                .build();
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE);
+        if (cravingRunning) {
+            b.addAction(0, getString(R.string.craving_abort), abortPi);
+        } else {
+            b.addAction(0, getString(R.string.craving_button), cravingPi);
+        }
+        b.addAction(0, "Стоп", stopPi);
+        return b.build();
     }
 }

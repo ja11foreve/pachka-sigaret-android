@@ -86,6 +86,20 @@ public class BreathView extends View {
         invalidate();
     }
 
+    /** True when the point is inside the central lungs circle on the main screen. */
+    public boolean hitLungs(float x, float y) {
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) return false;
+        float cx = w / 2f;
+        float cy = h / 2f;
+        float rmax = Math.min(w, h + bottomReserve) * 0.36f;
+        float dx = x - cx;
+        float dy = y - cy;
+        float hitR = Math.max(rmax * 1.08f, 44f * density);
+        return dx * dx + dy * dy <= hitR * hitR;
+    }
+
     public void setTimeline(boolean breathing, long startedAt,
                             int inSec, int holdSec, int outSec, int gapSec) {
         if (this.breathing == breathing && this.startedAt == startedAt
