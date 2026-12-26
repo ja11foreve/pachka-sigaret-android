@@ -5,6 +5,7 @@ Android-приложение для дыхательных упражнений 
 
 - **Скачать APK:** https://github.com/ja11foreve/pachka-sigaret/releases/latest
 - **Политика конфиденциальности:** https://ja11foreve.github.io/pachka-sigaret/
+- **Обзор экранов:** https://ja11foreve.github.io/pachka-sigaret/screens/
 - **Репозиторий для Droid-ify:** https://ja11foreve.github.io/pachka-sigaret/fdroid/
 
 ## Что внутри
