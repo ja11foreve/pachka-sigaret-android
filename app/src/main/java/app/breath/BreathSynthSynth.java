@@ -8,12 +8,22 @@ import android.os.SystemClock;
 import android.util.Log;
 
 /**
- * Previous synthesized sound configuration: pink-noise surf wave + quiet tone
- * F3 -> C4 on inhale, chime C4+G4+C5 + suspended singing chord on hold,
- * falling wave C4 -> F3 on exhale, silence on the pause.
+ * Synthesized sound configurations (no recordings for the noise itself):
+ *  - KIND_LEGACY: pink-noise surf wave + quiet tone F3 -> C4 on inhale, chime + chord on hold,
+ *    falling wave C4 -> F3 on exhale;
+ *  - KIND_WHITE / KIND_PINK: flat white noise or soft pink noise on inhale/exhale, synthesized
+ *    C4+G4+C5 chime + chord on hold;
+ *  - KIND_WHITE is low-passed twice at 6 kHz ("soft white") so the top octave does not hiss.
+ * Pause is silence in all kinds.
  */
 public final class BreathSynthSynth implements BreathEngine {
+    public static final int KIND_LEGACY = 0;
+    public static final int KIND_WHITE = 1;
+    public static final int KIND_PINK = 2;
     private static final String TAG = "BreathSynthSynth";
+    private static final double WHITE_GAIN = 1.6;
+    private static final double PINK_GAIN = 1.25;
+    private static final double WHITE_LP_HZ = 6000.0;
     private static final int SR = 48000;
     private static final double TWO_PI = Math.PI * 2.0;
     private static final double F_LOW = 174.61;   // F3
@@ -41,6 +51,7 @@ public final class BreathSynthSynth implements BreathEngine {
     private final int inSec;
     private final int holdSec;
     private final int gapSec;
+    private final int kind;
     private volatile boolean running;
     private volatile int outSec;
     private volatile float targetVol;
@@ -52,13 +63,14 @@ public final class BreathSynthSynth implements BreathEngine {
     private final double[] pinkR = new double[7];
 
     public BreathSynthSynth(int inSec, int holdSec, int outSec, int pauseSec, float vol,
-                            int outputLatencyMs, TimelineListener listener) {
+                            int outputLatencyMs, int kind, TimelineListener listener) {
         this.inSec = Math.max(1, inSec);
         this.holdSec = Math.max(0, holdSec);
         this.outSec = Math.max(1, outSec);
         this.gapSec = Math.max(0, pauseSec);
         this.targetVol = clampVol(vol);
         this.outputLatencyMs = outputLatencyMs > 0 ? outputLatencyMs : 50;
+        this.kind = kind;
         this.timelineListener = listener;
     }
 
@@ -173,6 +185,7 @@ public final class BreathSynthSynth implements BreathEngine {
             double phC4 = 0.0, phG4 = 0.0, phC5 = 0.0;
             double phC4d = 0.0, phG4d = 0.0, phC5d = 0.0;
             double lowL = 0.0, bandL = 0.0, lowR = 0.0, bandR = 0.0;
+            double lp1L = 0.0, lp2L = 0.0, lp1R = 0.0, lp2R = 0.0;
 
             float curVol = 0f;
             float fade = 0f;
@@ -211,6 +224,7 @@ public final class BreathSynthSynth implements BreathEngine {
                     double f;
                     double mainEnv = 0.0;
                     double surfEnv = 0.0;
+                    double noiseEnv = 0.0;
                     double fc = 600.0;
                     boolean inHold = false;
 
@@ -224,6 +238,8 @@ public final class BreathSynthSynth implements BreathEngine {
                         mainEnv = TONE_GAIN * 0.85 * rise * (0.55 + 0.45 * s)
                                 * (1.0 - smooth((u - 0.93) / 0.07));
                         fc = SURF_FC_LOW * Math.pow(SURF_FC_IN_HIGH / SURF_FC_LOW, s);
+                        noiseEnv = (0.22 + 0.78 * u) * smooth(Math.min(1.0, u / 0.06))
+                                * (1.0 - smooth((u - 0.84) / 0.16));
                     } else if (pos < inSec + holdSec) {
                         f = F_HIGH;
                         inHold = true;
@@ -236,6 +252,8 @@ public final class BreathSynthSynth implements BreathEngine {
                         mainEnv = TONE_GAIN * 0.55 * rise * (1.0 - 0.25 * u) * fall;
                         surfEnv = SURF_ENV * rise * (1.0 - 0.15 * u) * fall;
                         fc = SURF_FC_OUT_HIGH * Math.pow(SURF_FC_OUT_LOW / SURF_FC_OUT_HIGH, s);
+                        noiseEnv = smooth(Math.min(1.0, u / 0.06)) * (1.0 - 0.75 * smooth(u))
+                                * (1.0 - smooth((u - 0.80) / 0.20));
                     } else {
                         f = F_LOW;
                     }
@@ -245,33 +263,45 @@ public final class BreathSynthSynth implements BreathEngine {
                     phaseDet += TWO_PI * (f * DETUNE) / SR;
                     phaseDetLow += TWO_PI * (f * 0.5 * DETUNE) / SR;
 
-                    double wl = whiteNoise();
-                    double wr = whiteNoise();
-                    double pl = pink(wl, pinkL);
-                    double pr = pink(wr, pinkR);
-                    double fcCoef = 2.0 * Math.sin(Math.PI * fc / SR);
-
-                    lowL += fcCoef * bandL;
-                    double highL = pl - lowL - SURF_Q * bandL;
-                    bandL += fcCoef * highL;
-
-                    lowR += fcCoef * bandR;
-                    double highR = pr - lowR - SURF_Q * bandR;
-                    bandR += fcCoef * highR;
-
-                    double l = surfEnv * (SURF_BAND_MIX * bandL + SURF_LOW_MIX * lowL);
-                    double r = surfEnv * (SURF_BAND_MIX * bandR + SURF_LOW_MIX * lowR);
-
-                    if (mainEnv > 0.0001) {
-                        double core = Math.sin(phase)
-                                + 0.28 * Math.sin(2.0 * phase + 0.4)
-                                + 0.08 * Math.sin(3.0 * phase + 1.1);
-                        double low = 0.32 * Math.sin(phaseLow);
-                        double det = 0.35 * (Math.sin(phaseDet) + 0.20 * Math.sin(2.0 * phaseDet));
-                        double detLow = 0.12 * Math.sin(phaseDetLow);
-                        l += mainEnv * (core + low + 0.55 * det + detLow);
-                        r += mainEnv * (core + low + 0.85 * det + 0.75 * detLow);
-                    }
+                    double l = 0.0;
+                    double r = 0.0;
+                        double wl = whiteNoise();
+                        double wr = whiteNoise();
+                        double pl = pink(wl, pinkL);
+                        double pr = pink(wr, pinkR);
+                        if (kind == KIND_LEGACY) {
+                            double fcCoef = 2.0 * Math.sin(Math.PI * fc / SR);
+                            lowL += fcCoef * bandL;
+                            double highL = pl - lowL - SURF_Q * bandL;
+                            bandL += fcCoef * highL;
+                            lowR += fcCoef * bandR;
+                            double highR = pr - lowR - SURF_Q * bandR;
+                            bandR += fcCoef * highR;
+                            l = surfEnv * (SURF_BAND_MIX * bandL + SURF_LOW_MIX * lowL);
+                            r = surfEnv * (SURF_BAND_MIX * bandR + SURF_LOW_MIX * lowR);
+                            if (mainEnv > 0.0001) {
+                                double core = Math.sin(phase)
+                                        + 0.28 * Math.sin(2.0 * phase + 0.4)
+                                        + 0.08 * Math.sin(3.0 * phase + 1.1);
+                                double low = 0.32 * Math.sin(phaseLow);
+                                double det = 0.35 * (Math.sin(phaseDet) + 0.20 * Math.sin(2.0 * phaseDet));
+                                double detLow = 0.12 * Math.sin(phaseDetLow);
+                                l += mainEnv * (core + low + 0.55 * det + detLow);
+                                r += mainEnv * (core + low + 0.85 * det + 0.75 * detLow);
+                            }
+                        } else if (kind == KIND_WHITE) {
+                            // two one-pole low-pass stages at 6 kHz: soft white without the harsh hiss
+                            double a = 1.0 - Math.exp(-2.0 * Math.PI * WHITE_LP_HZ / SR);
+                            lp1L += a * (wl - lp1L);
+                            lp2L += a * (lp1L - lp2L);
+                            lp1R += a * (wr - lp1R);
+                            lp2R += a * (lp1R - lp2R);
+                            l = noiseEnv * lp2L * WHITE_GAIN;
+                            r = noiseEnv * lp2R * WHITE_GAIN;
+                        } else { // KIND_PINK
+                            l = noiseEnv * pl * PINK_GAIN;
+                            r = noiseEnv * pr * PINK_GAIN;
+                        }
 
                     if (inHold) {
                         double td = pos - inSec;

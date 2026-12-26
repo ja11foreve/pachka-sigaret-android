@@ -170,6 +170,7 @@ public class BreathService extends Service {
                 || Prefs.MANTRA_ON.equals(key)
                 || Prefs.MANTRA_TEXT.equals(key)
                 || Prefs.HAPTIC_PHASES.equals(key)
+                || Prefs.REMINDERS_DEFAULT_MIGRATED.equals(key)
                 || Prefs.CRAVING_WORD.equals(key)
                 || Prefs.CRAVING_PLAN.equals(key)
                 || Prefs.CRAVING_PLAN_SCOPE.equals(key)
@@ -377,11 +378,41 @@ public class BreathService extends Service {
 
     private BreathSynth.Samples surfSamples;
     private BreathSynth.Samples forestSamples;
+    private BreathSynth.Samples rainSamples;
+    private BreathSynth.Samples stormSamples;
+    private BreathSynth.Samples morningSamples;
+    private BreathSynth.Samples waterfallSamples;
+    private BreathSynth.Samples windSamples;
+    private BreathSynth.Samples chimesSamples;
 
     private BreathSynth.Samples samples(int soundStyle) {
         if (soundStyle == 2) {
             if (forestSamples == null) forestSamples = BreathSynth.Samples.forest(getAssets());
             return forestSamples;
+        }
+        if (soundStyle == 3) {
+            if (rainSamples == null) rainSamples = BreathSynth.Samples.nature(getAssets(), "rain");
+            return rainSamples;
+        }
+        if (soundStyle == 7) {
+            if (stormSamples == null) stormSamples = BreathSynth.Samples.nature(getAssets(), "storm");
+            return stormSamples;
+        }
+        if (soundStyle == 8) {
+            if (morningSamples == null) morningSamples = BreathSynth.Samples.nature(getAssets(), "morning");
+            return morningSamples;
+        }
+        if (soundStyle == 9) {
+            if (waterfallSamples == null) waterfallSamples = BreathSynth.Samples.nature(getAssets(), "waterfall");
+            return waterfallSamples;
+        }
+        if (soundStyle == 10) {
+            if (windSamples == null) windSamples = BreathSynth.Samples.nature(getAssets(), "wind");
+            return windSamples;
+        }
+        if (soundStyle == 13) {
+            if (chimesSamples == null) chimesSamples = BreathSynth.Samples.chimes(getAssets());
+            return chimesSamples;
         }
         if (surfSamples == null) surfSamples = BreathSynth.Samples.surf(getAssets());
         return surfSamples;
@@ -452,13 +483,26 @@ public class BreathService extends Service {
                 });
                 BreathEngine s;
                 String engineName;
-                if (soundStyle == 1) {
-                    s = new BreathSynthSynth(inSec, holdSec, outSec, pauseSec, breathVol, audioLatencyMs(), cb);
-                    engineName = "synth";
+                if (soundStyle == 1 || soundStyle == 11 || soundStyle == 12) {
+                    int kind = soundStyle == 11 ? BreathSynthSynth.KIND_WHITE
+                            : soundStyle == 12 ? BreathSynthSynth.KIND_PINK
+                            : BreathSynthSynth.KIND_LEGACY;
+                    s = new BreathSynthSynth(inSec, holdSec, outSec, pauseSec, breathVol,
+                            audioLatencyMs(), kind, cb);
+                    engineName = soundStyle == 11 ? "white"
+                            : soundStyle == 12 ? "pink"
+                            : "synth";
                 } else {
                     s = new BreathSynth(inSec, holdSec, outSec, pauseSec, breathVol, audioLatencyMs(),
                             samples(soundStyle), cb);
-                    engineName = soundStyle == 2 ? "forest" : "surf";
+                    engineName = soundStyle == 2 ? "forest"
+                            : soundStyle == 3 ? "rain"
+                            : soundStyle == 7 ? "storm"
+                            : soundStyle == 8 ? "morning"
+                            : soundStyle == 9 ? "waterfall"
+                            : soundStyle == 10 ? "wind"
+                            : soundStyle == 13 ? "chimes"
+                            : "surf";
                 }
                 currentStyle = soundStyle;
                 currentIn = inSec;
@@ -1246,7 +1290,7 @@ public class BreathService extends Service {
         return u * u * (3.0 - 2.0 * u);
     }
 
-    /** 0.70..1.00 factor: inhale brightens, exhale fades, pause stays low. */
+    /** 0.59..1.00 factor (+41% rise): inhale rises, exhale fades, pause stays low. */
     private boolean applyBreathMusicVolume() {
         if (!breathMusicNeeded()) return false;
         long started = prefs.getLong(Prefs.BREATH_STARTED, 0L);
@@ -1262,13 +1306,13 @@ public class BreathService extends Service {
         double outMs = Math.max(1, r[2]) * 1000.0;
         double f;
         if (pos < inMs) {
-            f = 0.70 + 0.30 * smoothStep(pos / inMs);
+            f = 0.59 + 0.41 * smoothStep(pos / inMs);
         } else if (pos < inMs + holdMs) {
-            f = 1.00 - 0.06 * smoothStep((pos - inMs) / holdMs);
+            f = 1.00 - 0.03 * smoothStep((pos - inMs) / holdMs);
         } else if (pos < inMs + holdMs + outMs) {
-            f = 0.94 - 0.24 * smoothStep((pos - inMs - holdMs) / outMs);
+            f = 0.97 - 0.38 * smoothStep((pos - inMs - holdMs) / outMs);
         } else {
-            f = 0.70;
+            f = 0.59;
         }
         try {
             float v = (float) (musicBaseVolume() * f);

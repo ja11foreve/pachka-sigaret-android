@@ -161,6 +161,8 @@ public class MainActivity extends AppCompatActivity
             R.string.craving_plan_breath, R.string.craving_plan_craving,
             R.string.craving_plan_water, R.string.craving_plan_distract};
     private TextView settingsCravingWordValue;
+    private TextView settingsSoundValue;
+    private TextView settingsSoundDesc;
     private String[] cravingTips = new String[0];
     private final int[] cravingTipGroupStart = new int[4];
     private final int[] cravingTipGroupCount = new int[4];
@@ -300,6 +302,17 @@ public class MainActivity extends AppCompatActivity
         }
         if (prefs.contains("craving_haptic")) {
             prefs.edit().remove("craving_haptic").apply();
+        }
+        int removedStyle = prefs.getInt(Prefs.SOUND_STYLE, 0);
+        if (removedStyle == 4 || removedStyle == 5 || removedStyle == 6 || removedStyle == 14) {
+            prefs.edit().putInt(Prefs.SOUND_STYLE, 0).apply();
+        }
+        if (!prefs.getBoolean(Prefs.REMINDERS_DEFAULT_MIGRATED, false)) {
+            // Reminders are off by default now: turn them off once for existing installs too.
+            prefs.edit()
+                    .putBoolean(Prefs.REMINDERS_ON, false)
+                    .putBoolean(Prefs.REMINDERS_DEFAULT_MIGRATED, true)
+                    .apply();
         }
         Prefs.migrateSmokeRhythm(prefs);
         restoreQuietOnResume = savedInstanceState != null
@@ -945,7 +958,7 @@ public class MainActivity extends AppCompatActivity
         } else if (excludedCount > 0) {
             String shortPart = getResources().getQuantityString(R.plurals.tracks_excluded_short,
                     excludedCount, excludedCount);
-            String full = getString(R.string.tracks_count_excluded, count, rawCount, shortPart);
+            String full = getString(R.string.tracks_count_excluded, count, shortPart);
             SpannableString ss = new SpannableString(full);
             int sep = full.indexOf(" · " + shortPart);
             if (sep >= 0) {
@@ -1364,9 +1377,119 @@ public class MainActivity extends AppCompatActivity
     }
 
     private static int soundDescRes(int style) {
-        if (style == 1) return R.string.sound_desc_synth;
-        if (style == 2) return R.string.sound_desc_forest;
-        return R.string.sound_desc_surf;
+        switch (style) {
+            case 1: return R.string.sound_desc_synth;
+            case 2: return R.string.sound_desc_forest;
+            case 3: return R.string.sound_desc_rain;
+            case 7: return R.string.sound_desc_storm;
+            case 8: return R.string.sound_desc_morning;
+            case 9: return R.string.sound_desc_waterfall;
+            case 10: return R.string.sound_desc_wind;
+            case 11: return R.string.sound_desc_white;
+            case 12: return R.string.sound_desc_pink;
+            case 13: return R.string.sound_desc_chimes;
+            default: return R.string.sound_desc_surf;
+        }
+    }
+
+    private static int soundShortRes(int style) {
+        switch (style) {
+            case 2: return R.string.sound_short_forest;
+            case 3: return R.string.sound_short_rain;
+            case 7: return R.string.sound_short_storm;
+            case 8: return R.string.sound_short_morning;
+            case 9: return R.string.sound_short_waterfall;
+            case 10: return R.string.sound_short_wind;
+            case 1: return R.string.sound_short_synth;
+            case 11: return R.string.sound_short_white;
+            case 12: return R.string.sound_short_pink;
+            case 13: return R.string.sound_short_chimes;
+            default: return R.string.sound_short_surf;
+        }
+    }
+
+    private void updateSoundSettingsUi() {
+        int cur = prefs.getInt(Prefs.SOUND_STYLE, 0);
+        if (settingsSoundValue != null) {
+            settingsSoundValue.setText(getString(R.string.settings_sound_value,
+                    getString(soundShortRes(cur))));
+        }
+        if (settingsSoundDesc != null) {
+            settingsSoundDesc.setText(soundDescRes(cur));
+        }
+    }
+
+    private RadioButton addSoundOption(RadioGroup group, float d, int labelRes, int style,
+                                       int cur, RadioButton checked) {
+        RadioButton rb = new RadioButton(this);
+        rb.setId(View.generateViewId());
+        rb.setText(labelRes);
+        rb.setTextSize(16);
+        rb.setTextColor(ContextCompat.getColor(this, R.color.text));
+        rb.setPadding(0, Math.round(4 * d), 0, Math.round(4 * d));
+        rb.setTag(style);
+        group.addView(rb);
+        return style == cur ? rb : checked;
+    }
+
+    private TextView addSoundGroupTitle(RadioGroup group, float d, int titleRes) {
+        TextView head = new TextView(this);
+        head.setText(titleRes);
+        head.setTextSize(11);
+        head.setLetterSpacing(0.14f);
+        head.setTextColor(ContextCompat.getColor(this, R.color.muted));
+        head.setPadding(0, Math.round(12 * d), 0, Math.round(4 * d));
+        group.addView(head);
+        return head;
+    }
+
+    /** Sound picker: live recordings group + synth group. */
+    private void showSoundPickerDialog() {
+        final int cur = prefs.getInt(Prefs.SOUND_STYLE, 0);
+        float d = getResources().getDisplayMetrics().density;
+        RadioGroup group = new RadioGroup(this);
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setPadding(Math.round(24 * d), Math.round(8 * d), Math.round(24 * d), Math.round(4 * d));
+        RadioButton checked = null;
+        addSoundGroupTitle(group, d, R.string.sound_group_live);
+        int[] liveStyles = {0, 2, 3, 7, 8, 9, 10};
+        int[] liveLabels = {R.string.sound_short_surf, R.string.sound_short_forest,
+                R.string.sound_short_rain, R.string.sound_short_storm, R.string.sound_short_morning,
+                R.string.sound_short_waterfall, R.string.sound_short_wind};
+        for (int i = 0; i < liveStyles.length; i++) {
+            checked = addSoundOption(group, d, liveLabels[i], liveStyles[i], cur, checked);
+        }
+        addSoundGroupTitle(group, d, R.string.sound_group_synth);
+        int[] synthStyles = {1, 11, 12, 13};
+        int[] synthLabels = {R.string.sound_short_synth, R.string.sound_short_white,
+                R.string.sound_short_pink, R.string.sound_short_chimes};
+        for (int i = 0; i < synthStyles.length; i++) {
+            checked = addSoundOption(group, d, synthLabels[i], synthStyles[i], cur, checked);
+        }
+        if (checked == null) {
+            // unknown style: check the first radio button (after the "live" group title)
+            checked = (RadioButton) group.getChildAt(1);
+        }
+        group.check(checked.getId());
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.addView(group);
+        final AlertDialog dlg = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.sound_title)
+                .setView(scroll)
+                .setNegativeButton(R.string.close, null)
+                .create();
+        group.setOnCheckedChangeListener((g, id) -> {
+            View v = g.findViewById(id);
+            if (v == null || !(v.getTag() instanceof Integer)) return;
+            int style = (Integer) v.getTag();
+            prefs.edit().putInt(Prefs.SOUND_STYLE, style).apply();
+            updateSoundSettingsUi();
+            BreathService.sync(this);
+            dlg.dismiss();
+        });
+        dlg.show();
     }
 
     private void showSettingsDialog() {
@@ -1383,42 +1506,22 @@ public class MainActivity extends AppCompatActivity
         soundLabel.setPadding(0, 0, 0, Math.round(4 * d));
         box.addView(soundLabel);
 
-        RadioGroup group = new RadioGroup(this);
-        String[] items = new String[]{
-                getString(R.string.sound_surf),
-                getString(R.string.sound_synth),
-                getString(R.string.sound_forest)
-        };
-        for (String item : items) {
-            RadioButton rb = new RadioButton(this);
-            rb.setId(View.generateViewId());
-            rb.setText(item);
-            rb.setTextSize(16);
-            rb.setTextColor(ContextCompat.getColor(this, R.color.text));
-            rb.setPadding(0, Math.round(4 * d), 0, Math.round(4 * d));
-            group.addView(rb);
-        }
-        int safeCur = Math.max(0, Math.min(cur, items.length - 1));
-        group.check(group.getChildAt(safeCur).getId());
+        settingsSoundValue = new TextView(this);
+        settingsSoundValue.setText(getString(R.string.settings_sound_value,
+                getString(soundShortRes(cur))));
+        settingsSoundValue.setTextSize(15);
+        settingsSoundValue.setTextColor(ContextCompat.getColor(this, R.color.accent));
+        settingsSoundValue.setPadding(0, Math.round(8 * d), 0, 0);
+        settingsSoundValue.setOnClickListener(v -> showSoundPickerDialog());
+        box.addView(settingsSoundValue);
 
-        TextView soundDesc = new TextView(this);
-        soundDesc.setText(soundDescRes(safeCur));
-        soundDesc.setTextSize(13);
-        soundDesc.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
-        soundDesc.setLineSpacing(0f, 1.12f);
-        soundDesc.setPadding(0, Math.round(6 * d), 0, 0);
-
-        group.setOnCheckedChangeListener((g, id) -> {
-            View v = g.findViewById(id);
-            if (v == null) return;
-            int idx = g.indexOfChild(v);
-            if (idx < 0) return;
-            prefs.edit().putInt(Prefs.SOUND_STYLE, idx).apply();
-            soundDesc.setText(soundDescRes(idx));
-            BreathService.sync(this);
-        });
-        box.addView(group);
-        box.addView(soundDesc);
+        settingsSoundDesc = new TextView(this);
+        settingsSoundDesc.setText(soundDescRes(cur));
+        settingsSoundDesc.setTextSize(13);
+        settingsSoundDesc.setTextColor(ContextCompat.getColor(this, R.color.muted_light));
+        settingsSoundDesc.setLineSpacing(0f, 1.12f);
+        settingsSoundDesc.setPadding(0, Math.round(4 * d), 0, 0);
+        box.addView(settingsSoundDesc);
 
         MaterialSwitch swBreathMusic = new MaterialSwitch(this);
         swBreathMusic.setText(R.string.settings_breath_music);
@@ -1614,7 +1717,7 @@ public class MainActivity extends AppCompatActivity
         sw.setText(R.string.reminders_title);
         sw.setTextSize(15);
         sw.setTextColor(ContextCompat.getColor(this, R.color.text));
-        sw.setChecked(prefs.getBoolean(Prefs.REMINDERS_ON, true));
+        sw.setChecked(prefs.getBoolean(Prefs.REMINDERS_ON, false));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = Math.round(14 * d);
@@ -1679,6 +1782,8 @@ public class MainActivity extends AppCompatActivity
             settingsWarnExact = null;
             settingsMantraValue = null;
             settingsCravingWordValue = null;
+            settingsSoundValue = null;
+            settingsSoundDesc = null;
         });
         settingsDialog = dlg;
         dlg.show();
@@ -1711,7 +1816,7 @@ public class MainActivity extends AppCompatActivity
 
     private void updateSettingsWarnings() {
         if (settingsDialog == null || settingsWarnNotif == null) return;
-        boolean reminders = prefs.getBoolean(Prefs.REMINDERS_ON, true);
+        boolean reminders = prefs.getBoolean(Prefs.REMINDERS_ON, false);
         settingsWarnNotif.setVisibility(reminders && !notificationsEnabled()
                 ? View.VISIBLE : View.GONE);
         settingsWarnExact.setVisibility(reminders && !canScheduleExact()
@@ -3374,7 +3479,7 @@ public class MainActivity extends AppCompatActivity
 
     private void maybeAskExactAlarm() {
         if (Build.VERSION.SDK_INT < 31 || askingExact || askedExactThisSession || !resumed) return;
-        if (!prefs.getBoolean(Prefs.REMINDERS_ON, true)) return;
+        if (!prefs.getBoolean(Prefs.REMINDERS_ON, false)) return;
         if (prefs.getLong(Prefs.LAST_SMOKE_WALL, 0L) <= 0L) return;
         AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
         if (am == null || am.canScheduleExactAlarms()) return;

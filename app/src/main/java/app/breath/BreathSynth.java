@@ -15,9 +15,10 @@ import java.nio.ByteOrder;
 
 /**
  * Breath synth based on real recordings (48 kHz stereo 16-bit PCM in assets).
- * Two sample sets share the same envelopes and the same hold (recorded gong + singing bowl chord):
+ * Sample sets share the same envelopes and the same hold (recorded gong + singing bowl chord):
  *  - surf: ocean wave on inhale/exhale;
- *  - forest: real recording of strong wind in trees on inhale/exhale (CC0, BigSoundBank s1451).
+ *  - forest: real recording of strong wind in trees on inhale/exhale (CC0, BigSoundBank s1451);
+ *  - rain, storm, morning, waterfall, wind: real CC0 recordings (Freesound) on inhale/exhale.
  * Inhale rises from ~22% to full, exhale starts strong and fades to zero, pause is silence.
  * The timeline listener reports the real start (now + output latency) for circle/notification sync.
  */
@@ -38,13 +39,26 @@ public final class BreathSynth implements BreathEngine {
             this.chord = chord;
         }
 
+        private static short[] gongCache;
+        private static short[] chordCache;
+
+        private static synchronized short[] gong(AssetManager am) {
+            if (gongCache == null) gongCache = readPcm(am, "gong.pcm");
+            return gongCache;
+        }
+
+        private static synchronized short[] chord(AssetManager am) {
+            if (chordCache == null) chordCache = readPcm(am, "chord.pcm");
+            return chordCache;
+        }
+
         public static Samples surf(AssetManager am) {
             return new Samples(
                     readPcm(am, "wave_in.pcm"),
                     readPcm(am, "wave_out6.pcm"),
                     readPcm(am, "wave_out8.pcm"),
-                    readPcm(am, "gong.pcm"),
-                    readPcm(am, "chord.pcm"));
+                    gong(am),
+                    chord(am));
         }
 
         public static Samples forest(AssetManager am) {
@@ -52,8 +66,29 @@ public final class BreathSynth implements BreathEngine {
                     readPcm(am, "forest_in.pcm"),
                     readPcm(am, "forest_out6.pcm"),
                     readPcm(am, "forest_out8.pcm"),
-                    readPcm(am, "gong.pcm"),
-                    readPcm(am, "chord.pcm"));
+                    gong(am),
+                    chord(am));
+        }
+
+        /** Singing bowl on inhale/exhale; the hold is the common gong + bowl (no new assets). */
+        public static Samples chimes(AssetManager am) {
+            short[] bowl = chord(am);
+            return new Samples(bowl, bowl, bowl, gong(am), bowl);
+        }
+
+        /**
+         * Nature style stored as two PCM files: {@code <prefix>_in.pcm} (4 s inhale) and
+         * {@code <prefix>_out.pcm} (8 s exhale, also used for shorter exhales — the engine maps
+         * the whole sample onto the exhale phase). Hold = the common recorded gong + bowl.
+         */
+        public static Samples nature(AssetManager am, String prefix) {
+            short[] out = readPcm(am, prefix + "_out.pcm");
+            return new Samples(
+                    readPcm(am, prefix + "_in.pcm"),
+                    out,
+                    out,
+                    gong(am),
+                    chord(am));
         }
 
         private static short[] readPcm(AssetManager am, String name) {

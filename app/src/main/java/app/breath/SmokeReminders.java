@@ -56,7 +56,7 @@ public final class SmokeReminders {
 
     public static void scheduleNext(Context context) {
         SharedPreferences p = Prefs.get(context);
-        boolean remindersOn = p.getBoolean(Prefs.REMINDERS_ON, true);
+        boolean remindersOn = p.getBoolean(Prefs.REMINDERS_ON, false);
         long last = p.getLong(Prefs.LAST_SMOKE_WALL, 0L);
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         boolean canExact = Build.VERSION.SDK_INT < 31 || (am != null && am.canScheduleExactAlarms());

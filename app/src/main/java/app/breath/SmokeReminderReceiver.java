@@ -20,7 +20,7 @@ public class SmokeReminderReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         SharedPreferences p = Prefs.get(context);
-        boolean remindersOn = p.getBoolean(Prefs.REMINDERS_ON, true);
+        boolean remindersOn = p.getBoolean(Prefs.REMINDERS_ON, false);
         long last = p.getLong(Prefs.LAST_SMOKE_WALL, 0L);
         long now = System.currentTimeMillis();
         Log.i("SmokeReminders", "alarm fired on=" + remindersOn + " last=" + last

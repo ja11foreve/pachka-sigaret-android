@@ -39,7 +39,8 @@ public final class Prefs {
     public static final String LOCKED = "locked"; // main screen lock: app controls only, no system pinning
     public static final String QUIET_LOCKED = "quiet_locked"; // quiet full-screen lock: screen pinning (lock task)
     public static final String SOUND_STYLE = "sound_style"; // 0 = surf, 1 = synth, 2 = forest
-    public static final String REMINDERS_ON = "reminders_on"; // global reminders switch, default true
+    public static final String REMINDERS_ON = "reminders_on"; // global reminders switch, default false
+    public static final String REMINDERS_DEFAULT_MIGRATED = "reminders_default_migrated"; // one-time move to default off
     public static final String GAP_SEC = "gap_sec"; // pause between cycles, seconds, 0..40
     public static final int DEFAULT_GAP_SEC = 15;
     public static final int OLD_DEFAULT_GAP_SEC = 5;

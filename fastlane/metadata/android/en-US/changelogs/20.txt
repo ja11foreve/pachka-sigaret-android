@@ -1,0 +1,1 @@
+Breathing sounds: 11 now — 7 live recordings (surf, forest, rain, storm, morning birds, waterfall, mountain wind) and 4 synth sounds (legacy synth, soft white noise, pink noise, chimes) with a grouped Live / Synth picker in settings. Breathing music is more noticeable (+41% on inhale); reminders are off by default; shorter tracks line.
